@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#F6F4F0">
+  <meta name="theme-color" content="#F5F5F7">
   <title>Rumah Joglo - Smart Home</title>
   <link rel="icon" href="data:,">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=5">
+  <link rel="stylesheet" href="/style.css?v=6">
 </head>
 <body>
 
@@ -27,7 +27,6 @@
     <button type="button" class="welcome-close-btn" id="btnWelcomeClose" aria-label="Tutup sambutan">&times;</button>
 
     <div class="welcome-character-popout" id="welcomeCharWrap">
-      <span class="voice-aura-ring" id="welcomeVoiceRing" aria-hidden="true"></span>
       <button type="button" class="mascot-btn" id="btnWelcomeMascot" aria-label="Sapa Kirana Dewi">
         <span class="mascot-rig mascot-rig-lg" id="welcomeRig">
           <img class="mascot-arm" src="/guide-arm.png" width="213" height="348" alt="" aria-hidden="true">
@@ -271,7 +270,6 @@
 <aside class="tour-dock" id="tourDock" data-pose="welcome" role="dialog" aria-live="polite" aria-labelledby="tourTitle" hidden>
   <div class="tour-card">
     <div class="tour-avatar-popout" id="tourAvatarWrap">
-      <span class="voice-aura-ring" id="tourVoiceRing" aria-hidden="true"></span>
       <button type="button" class="mascot-btn" id="btnTourMascot" title="Ketuk untuk cek status sensor langsung" aria-label="Tanya status langsung ke pemandu">
         <span class="mascot-rig mascot-rig-sm" id="tourRig">
           <img class="mascot-arm" src="/guide-arm.png" width="213" height="348" alt="" aria-hidden="true">
@@ -306,7 +304,10 @@
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
               <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
             </svg>
-            <span id="tourSpeakLabel">Suara</span>
+            <span id="tourSpeakLabel">Bicara</span>
+            <span class="voice-bars" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </span>
           </button>
           <span class="tour-step-badge" id="tourStepBadge">1 / 6</span>
           <button type="button" class="tour-close-btn" id="btnTourClose" aria-label="Tutup pemandu">&times;</button>
@@ -369,9 +370,9 @@
   </div>
 </nav>
 
-<audio id="audioWelcome" src="/welcome.mp3?v=5" preload="auto"></audio>
+<audio id="audioWelcome" src="/welcome.mp3?v=6" preload="auto"></audio>
 <audio id="audioTour" preload="auto"></audio>
 <audio id="audioAlarm" src="/alarm.mp3" preload="auto" loop></audio>
-<script src="/app.js?v=5" defer></script>
+<script src="/app.js?v=6" defer></script>
 </body>
 </html>

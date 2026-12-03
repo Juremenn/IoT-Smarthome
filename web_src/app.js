@@ -466,7 +466,6 @@
 
   const welcomeOverlay = $('welcomeOverlay');
   const welcomeRig = $('welcomeRig');
-  const welcomeVoiceRing = $('welcomeVoiceRing');
   const btnWelcomeMascot = $('btnWelcomeMascot');
   const btnWelcomeClose = $('btnWelcomeClose');
   const btnWelcomeVoice = $('btnWelcomeVoice');
@@ -479,7 +478,6 @@
 
   const tourDock = $('tourDock');
   const tourRig = $('tourRig');
-  const tourVoiceRing = $('tourVoiceRing');
   const btnTourMascot = $('btnTourMascot');
   const tourStepBadge = $('tourStepBadge');
   const tourTitle = $('tourTitle');
@@ -555,7 +553,7 @@
       tab: 'tab-perangkat',
       target: null,
       pose: 'welcome',
-      audio: '/tour-1.mp3?v=5',
+      audio: '/tour-1.mp3?v=6',
       title: 'Sugeng Rawuh di Rumah Joglo',
       text: 'Di halaman utama ini kamu bisa memantau sekaligus mengendalikan miniatur Rumah Joglo secara langsung.'
     },
@@ -563,7 +561,7 @@
       tab: 'tab-perangkat',
       target: 'cardDoor',
       pose: 'point-door',
-      audio: '/tour-2.mp3?v=5',
+      audio: '/tour-2.mp3?v=6',
       title: 'Kontrol Pintu Servo Halus',
       text: 'Tekan "Buka 2 detik" untuk siklus otomatis, atau pilih "Buka terus" dan "Tutup" secara manual.'
     },
@@ -571,7 +569,7 @@
       tab: 'tab-perangkat',
       target: 'cardFlame',
       pose: 'alert',
-      audio: '/tour-3.mp3?v=5',
+      audio: '/tour-3.mp3?v=6',
       title: 'Sensor Api & Evakuasi Darurat',
       text: 'Nyala api terdeteksi dalam 15 ms langsung membuka pintu penuh dan membunyikan alarm. Tombol kanan untuk ubah logika sensor.'
     },
@@ -579,7 +577,7 @@
       tab: 'tab-perangkat',
       target: 'cardDist',
       pose: 'point-sensor',
-      audio: '/tour-4.mp3?v=5',
+      audio: '/tour-4.mp3?v=6',
       title: 'Sensor Jarak Ultrasonik',
       text: 'Dekatkan tangan 10 cm atau kurang di depan sensor, pintunya otomatis terbuka selama 2 detik.'
     },
@@ -587,7 +585,7 @@
       tab: 'tab-perangkat',
       target: 'cardTemp',
       pose: 'point-sensor',
-      audio: '/tour-5.mp3?v=5',
+      audio: '/tour-5.mp3?v=6',
       title: 'Pemantauan Suhu & Kelembaban',
       text: 'Memantau suhu ruangan dan kelembapan udara langsung. Ketuk aku untuk mendengarkan angka terbarunya.'
     },
@@ -595,7 +593,7 @@
       tab: 'tab-info',
       target: 'view-info',
       pose: 'nod',
-      audio: '/tour-6.mp3?v=5',
+      audio: '/tour-6.mp3?v=6',
       title: 'Otomasi & Pinout ESP32',
       text: 'Ringkasan aturan otomasi dan daftar pin mikrokontroler tersedia di tab Pinout ini. Selamat bereksperimen!'
     }
@@ -644,24 +642,13 @@
   }
 
   // Pure GPU-composited transforms & opacity only (zero layout reflow or SVG path mutation)
-  function applyRigPose(rigEl, ringEl, bodyY, bodyTilt, armDeg, mouthOpen, blinkAmt) {
+  function applyRigPose(rigEl, bodyY, bodyTilt, armDeg, mouthOpen, blinkAmt) {
     if (!rigEl) return;
     rigEl.style.transform = `translate3d(${pxSpring.x.toFixed(2)}px, ${(bodyY + pySpring.x).toFixed(2)}px, 0) rotate(${bodyTilt.toFixed(2)}deg)`;
 
     const armEl = rigEl.querySelector('.mascot-arm');
     if (armEl) {
       armEl.style.transform = `rotate(${armDeg.toFixed(2)}deg)`;
-    }
-
-    if (ringEl) {
-      if (mouthOpen > 0.03 && !reducedMotion) {
-        const ringScale = 0.92 + mouthOpen * 0.34;
-        const ringOpacity = Math.min(0.85, mouthOpen * 1.15);
-        ringEl.style.opacity = ringOpacity.toFixed(3);
-        ringEl.style.transform = `translate3d(-50%, 0, 0) scale3d(${ringScale.toFixed(3)}, ${ringScale.toFixed(3)}, 1)`;
-      } else {
-        ringEl.style.opacity = '0';
-      }
     }
 
     const patch = rigEl.querySelector('.rig-mouth-patch');
@@ -773,11 +760,12 @@
     const armWave = armSpring.x + armDrift + interactiveWave + speechGesture;
 
     if (welcomeVisible) {
-      applyRigPose(welcomeRig, welcomeVoiceRing, breathY, bodyTilt, armWave, smoothedEnergy, blinkAmt);
+      applyRigPose(welcomeRig, breathY, bodyTilt, armWave, smoothedEnergy, blinkAmt);
       if (btnWelcomeVoice) btnWelcomeVoice.style.setProperty('--voice-energy', smoothedEnergy.toFixed(3));
     }
     if (tourVisible) {
-      applyRigPose(tourRig, tourVoiceRing, breathY, bodyTilt, armWave, smoothedEnergy, blinkAmt);
+      applyRigPose(tourRig, breathY, bodyTilt, armWave, smoothedEnergy, blinkAmt);
+      if (btnTourSpeak) btnTourSpeak.style.setProperty('--voice-energy', smoothedEnergy.toFixed(3));
     }
     if (reactionVisible && reactionRig) {
       const rArm = reactionRig.querySelector('.mascot-arm');
@@ -811,7 +799,7 @@
     isTourAudioPlaying = Boolean(playing);
     if (btnTourSpeak && tourSpeakLabel) {
       btnTourSpeak.classList.toggle('is-speaking', isTourAudioPlaying);
-      tourSpeakLabel.textContent = isTourAudioPlaying ? 'Diam' : 'Suara';
+      tourSpeakLabel.textContent = isTourAudioPlaying ? 'Diam' : 'Bicara';
     }
   }
 

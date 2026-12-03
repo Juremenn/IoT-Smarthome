@@ -5,12 +5,12 @@
    ========================================================================== */
 
 :root {
-  --bg-canvas: #F6F4F0;
+  --bg-canvas: #F5F5F7;
   --bg-card: #FFFFFF;
-  --bg-muted: #F3F2EE;
-  --border-card: rgba(28, 25, 23, 0.08);
-  --border-control: #D6D3CD;
-  --border-control-hover: #A8A29E;
+  --bg-muted: #F2F2F7;
+  --border-card: rgba(0, 0, 0, 0.06);
+  --border-control: #D1D5DB;
+  --border-control-hover: #9CA3AF;
 
   --ink-primary: #111827;
   --ink-secondary: #6B7280;
@@ -32,7 +32,7 @@
   --radius-card: 16px;
   --radius-control: 12px;
   --radius-icon: 12px;
-  --shadow-card: 0 2px 6px rgba(17, 24, 39, 0.04), 0 10px 24px rgba(17, 24, 39, 0.04);
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 8px 22px rgba(17, 24, 39, 0.04);
   --ease: 0.18s ease;
   --spring: cubic-bezier(0.22, 1.18, 0.36, 1);
 }
@@ -51,7 +51,6 @@ html {
 body {
   min-height: 100dvh;
   background-color: var(--bg-canvas);
-  background-image: radial-gradient(ellipse 80% 42% at 50% -6%, rgba(168, 74, 40, 0.075) 0%, transparent 72%);
   color: var(--ink-primary);
   font-family: var(--font-sans);
   font-size: 0.9375rem;
@@ -69,8 +68,8 @@ body.tour-active .app-shell {
   right: 20px;
   bottom: 68px;
   width: min(38vw, 240px);
-  color: #78553E;
-  opacity: 0.055;
+  color: #6B7280;
+  opacity: 0.035;
   pointer-events: none;
   z-index: 0;
 }
@@ -856,28 +855,6 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   transform: scale3d(0.975, 0.975, 1);
 }
 
-.voice-aura-ring {
-  position: absolute;
-  bottom: 24px;
-  left: 50%;
-  width: 124px;
-  height: 124px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(168, 74, 40, 0.32);
-  background: rgba(168, 74, 40, 0.05);
-  pointer-events: none;
-  z-index: 1;
-  opacity: 0;
-  transform: translate3d(-50%, 0, 0) scale3d(0.85, 0.85, 1);
-  will-change: transform, opacity;
-}
-
-.tour-avatar-popout .voice-aura-ring {
-  width: 88px;
-  height: 88px;
-  bottom: 26px;
-}
-
 .mascot-rig {
   display: block;
   position: relative;
@@ -1120,14 +1097,14 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 8px 16px;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 14px;
   border-radius: 999px;
   background-color: var(--bg-muted);
   border: 1px solid var(--border-control);
   color: var(--ink-primary);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 600;
   transition: background-color var(--ease), border-color var(--ease), color var(--ease), transform 0.1s ease;
 }
@@ -1161,7 +1138,8 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   --voice-energy: 0.35;
 }
 
-.btn-voice-pill.is-speaking .voice-bars {
+.btn-voice-pill.is-speaking .voice-bars,
+.tour-speak-btn.is-speaking .voice-bars {
   display: inline-flex;
 }
 
@@ -1232,10 +1210,10 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   display: flex;
   align-items: flex-end;
   gap: 12px;
-  padding: 14px 16px 14px 10px;
+  padding: 14px 16px 14px 12px;
   border-radius: 22px;
   background-color: #FFFFFF;
-  border: 1px solid rgba(17, 24, 39, 0.08);
+  border: 1px solid rgba(0, 0, 0, 0.06);
   box-shadow: 0 18px 44px rgba(17, 24, 39, 0.14);
   contain: layout style;
 }
@@ -1243,12 +1221,12 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 .tour-avatar-popout {
   flex-shrink: 0;
   width: 96px;
-  height: 104px;
-  margin-top: -54px;
+  height: 102px;
+  margin-top: -64px;
   margin-bottom: -14px;
-  margin-left: -14px;
+  margin-left: -24px;
   position: relative;
-  z-index: 5;
+  z-index: 6;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -1286,8 +1264,8 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 .tour-speak-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  min-height: 44px;
+  gap: 5px;
+  min-height: 30px;
   padding: 6px 12px;
   border-radius: 999px;
   background-color: var(--bg-muted);
@@ -1295,6 +1273,7 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   color: var(--ink-on-muted);
   font-size: 0.75rem;
   font-weight: 600;
+  line-height: 1.2;
   transition: background-color var(--ease), color var(--ease), border-color var(--ease);
 }
 
@@ -1502,11 +1481,11 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   }
 
   .tour-avatar-popout {
-    width: 76px;
-    height: 88px;
-    margin-top: -40px;
+    width: 78px;
+    height: 86px;
+    margin-top: -48px;
     margin-bottom: -12px;
-    margin-left: -8px;
+    margin-left: -16px;
   }
 
   .mascot-rig-sm {
@@ -1543,9 +1522,9 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 
   .tour-avatar-popout {
     width: 112px;
-    height: 118px;
-    margin-top: -60px;
-    margin-left: -16px;
+    height: 116px;
+    margin-top: -72px;
+    margin-left: -28px;
   }
 
   .mascot-rig-sm {
