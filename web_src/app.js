@@ -1,6 +1,6 @@
 /**
  * Rumah Joglo - Smart Home Controller
- * Optimistic UI + Command Priority (Zero-Delay Control)
+ * Clean Minimalist UI + Pop-Out Interactive Guide (Kirana Dewi)
  */
 
 (() => {
@@ -19,6 +19,7 @@
   let doorHoldUntil = 0;
   let expectedDoorMode = null;
   let isAudioUnlocked = false;
+  let prevFlameState = false;
 
   const $ = id => document.getElementById(id);
 
@@ -135,7 +136,7 @@
     } catch (err) {
       if (err && err.name === 'AbortError') return;
       if (myVersion === stateVersion) {
-        updateConnectionPill('is-disconnected', 'Terputus', 'Server tidak merespons');
+        updateConnectionPill('is-disconnected', 'ESP32 terputus', 'Server tidak merespons');
         showConnectionBanner('Koneksi ke server/ESP32 terputus.', true);
       }
     } finally {
@@ -195,7 +196,7 @@
     lastData = d;
     const isEvacuation = Boolean(d.flame);
 
-    // 1. Pintu (tahan UI optimistik sebentar agar data lama sebelum ESP32 eksekusi tidak membuat tombol mental balik)
+    // 1. Pintu (tahan UI optimistik sementara menunggu konfirmasi ESP32)
     const now = Date.now();
     if (isEvacuation || !expectedDoorMode || d.door === expectedDoorMode || now >= doorHoldUntil) {
       expectedDoorMode = null;
@@ -217,6 +218,9 @@
       flameStatus.textContent = 'Bahaya api!';
       flameStatus.className = 'flame-state state-danger';
       playAlarmAudio(true);
+      if (!prevFlameState) {
+        triggerGuideReaction('Peringatan: api terdeteksi! Pintu evakuasi dibuka penuh.');
+      }
     } else {
       cardFlame.classList.remove('is-danger');
       flameBadge.className = 'icon-box icon-safe';
@@ -224,6 +228,7 @@
       flameStatus.className = 'flame-state state-safe';
       playAlarmAudio(false);
     }
+    prevFlameState = isEvacuation;
 
     const currentLogic = d.flameActiveHigh ? 'Active-HIGH' : 'Active-LOW';
     const nextLogic = d.flameActiveHigh ? 'Active-LOW' : 'Active-HIGH';
@@ -296,7 +301,7 @@
     }
   }
 
-  // Kirim perintah prioritas: hentikan poll yang sedang berjalan, render optimistik, lalu sinkronkan
+  // Kirim perintah prioritas
   async function sendCommand(path, optimisticFn, errorMessage) {
     abortActivePoll();
     const myVersion = ++stateVersion;
@@ -312,7 +317,7 @@
       }
     } catch (_err) {
       if (myVersion === stateVersion) {
-        updateConnectionPill('is-disconnected', 'Terputus', 'Gagal mengirim perintah');
+        updateConnectionPill('is-disconnected', 'ESP32 terputus', 'Gagal mengirim perintah');
         showConnectionBanner(errorMessage, true);
       }
     } finally {
@@ -322,12 +327,13 @@
     }
   }
 
-  // Door Controls (Zero-Delay Optimistic UI + Haptic Tap)
+  // Door Controls (Optimistic UI + Guide Micro-Reactions)
   $('btnDoorAuto').addEventListener('click', () => {
     if (lastData && lastData.flame) return;
     hapticTap();
     expectedDoorMode = 'AUTO_CYCLE';
     doorHoldUntil = Date.now() + 2000;
+    triggerGuideReaction('Membuka pintu Joglo selama 2 detik, lalu menutup otomatis.');
     sendCommand(
       '/api/door?action=auto',
       () => applyDoorVisual('AUTO_CYCLE', false),
@@ -340,6 +346,7 @@
     hapticTap();
     expectedDoorMode = 'TERBUKA';
     doorHoldUntil = Date.now() + 2000;
+    triggerGuideReaction('Pintu Joglo dibuka terus secara manual.');
     sendCommand(
       '/api/door?action=open',
       () => applyDoorVisual('TERBUKA', false),
@@ -352,6 +359,7 @@
     hapticTap();
     expectedDoorMode = 'TERTUTUP';
     doorHoldUntil = Date.now() + 2000;
+    triggerGuideReaction('Menutup pintu Joglo secara halus.');
     sendCommand(
       '/api/door?action=close',
       () => applyDoorVisual('TERTUTUP', false),
@@ -359,21 +367,21 @@
     );
   });
 
-  // Flame Logic Toggle (Optimistic UI)
   $('btnFlameToggleLogic').addEventListener('click', () => {
     hapticTap();
+    const btn = $('btnFlameToggleLogic');
+    const nextHigh = btn.textContent.trim() !== 'Active-HIGH';
+    const nextLabel = nextHigh ? 'Active-HIGH' : 'Active-LOW';
+    triggerGuideReaction(`Logika sensor api diubah ke ${nextLabel}.`);
     sendCommand(
       '/api/flame?toggle_logic=1',
       () => {
-        const btn = $('btnFlameToggleLogic');
-        const nextHigh = btn.textContent.trim() !== 'Active-HIGH';
-        btn.textContent = nextHigh ? 'Active-HIGH' : 'Active-LOW';
+        btn.textContent = nextLabel;
       },
       'Gagal mengubah logika sensor api.'
     );
   });
 
-  // Connection Retry
   const btnRetry = $('btnRetryConn');
   if (btnRetry) {
     btnRetry.addEventListener('click', () => {
@@ -439,8 +447,12 @@
     }
   }
 
-  // Welcome Popup, Voice Over Jawa Tengah & Interactive Tour Guide (Kirana Dewi)
+  // =========================================================================
+  // INTERACTIVE POP-OUT GUIDE (Kirana Dewi): Audio-Reactive + Parallax + Tur
+  // =========================================================================
+
   const welcomeOverlay = $('welcomeOverlay');
+  const welcomeCharWrap = $('welcomeCharWrap');
   const btnWelcomeClose = $('btnWelcomeClose');
   const btnWelcomeVoice = $('btnWelcomeVoice');
   const welcomeVoiceLabel = $('welcomeVoiceLabel');
@@ -450,66 +462,168 @@
   const audioWelcome = $('audioWelcome');
 
   const tourDock = $('tourDock');
+  const tourAvatarWrap = $('tourAvatarWrap');
   const tourStepBadge = $('tourStepBadge');
   const tourTitle = $('tourTitle');
   const tourText = $('tourText');
+  const btnTourSpeak = $('btnTourSpeak');
+  const tourSpeakLabel = $('tourSpeakLabel');
   const btnTourPrev = $('btnTourPrev');
   const btnTourNext = $('btnTourNext');
   const btnTourClose = $('btnTourClose');
 
+  const guideReaction = $('guideReaction');
+  const reactionText = $('reactionText');
+  const btnReactionClose = $('btnReactionClose');
+
   const WELCOME_SPEECH_TEXT = 'Halo, Sugeng Rawuh! Kenalin, aku Kirana Dewi, pemandu Rumah Joglo pintar ini. Monggo, mari aku pandu mengenal fitur-fiturnya.';
   let welcomeHideTimer = null;
+  let reactionTimer = null;
   let isVoicePlaying = false;
+  let isTourVoiceEnabled = false;
   let tourIndex = -1;
   let activeSpotlightEl = null;
+
+  // Web Audio Analyser for real-time voice-reactive animation
+  let audioCtx = null;
+  let audioAnalyser = null;
+  let audioFreqData = null;
+  let voiceAnimRaf = null;
+  let speechSynthPhase = 0;
+  let isSynthSpeaking = false;
 
   const TOUR_STEPS = [
     {
       tab: 'tab-perangkat',
       target: null,
-      title: 'Sugeng Rawuh di Rumah Joglo!',
-      text: 'Halo, saya Kirana Dewi! Mari saya pandu mengenal fitur kendali pintar miniatur Rumah Joglo berbasis ESP32 ini.'
+      pose: 'welcome',
+      title: 'Sugeng Rawuh di Rumah Joglo',
+      text: 'Halo, saya Kirana Dewi. Mari saya tunjukkan kendali pintar miniatur Rumah Joglo berbasis ESP32 ini.'
     },
     {
       tab: 'tab-perangkat',
       target: 'cardDoor',
+      pose: 'point-door',
       title: 'Kontrol Pintu Servo Halus',
-      text: 'Atur pintu Joglo secara manual: pilih "Buka 2 detik" untuk siklus otomatis, "Buka terus", atau "Tutup" dengan gerak servo lembut.'
+      text: 'Pilih "Buka 2 detik" untuk siklus otomatis, atau tekan "Buka terus" dan "Tutup" untuk kendali manual.'
     },
     {
       tab: 'tab-perangkat',
       target: 'cardFlame',
+      pose: 'alert',
       title: 'Sensor Api & Evakuasi Darurat',
-      text: 'Jika api terdeteksi (15 ms), pintu otomatis terbuka penuh untuk evakuasi dan alarm berbunyi. Tombol kanan untuk ubah logika sensor.'
+      text: 'Jika api terdeteksi (15 ms), pintu langsung terbuka penuh dan alarm aktif. Tombol kanan mengubah logika sensor.'
     },
     {
       tab: 'tab-perangkat',
       target: 'cardDist',
+      pose: 'point-sensor',
       title: 'Sensor Jarak Ultrasonik',
-      text: 'Memantau jarak objek di depan pintu. Saat jarak 10 cm atau kurang, pintu otomatis membuka dan menahan 2 detik.'
+      text: 'Saat objek terdeteksi pada jarak 10 cm atau kurang, pintu otomatis terbuka dan menahan 2 detik.'
     },
     {
       tab: 'tab-perangkat',
       target: 'cardTemp',
+      pose: 'point-sensor',
       title: 'Pemantauan Suhu & Kelembaban',
-      text: 'Menampilkan suhu ruangan (°C) dan tingkat kelembaban (%) secara langsung dari sensor DHT11 di dalam miniatur.'
+      text: 'Menampilkan suhu ruangan (°C) dan tingkat kelembaban (%) secara langsung dari sensor DHT11.'
     },
     {
       tab: 'tab-info',
       target: 'view-info',
-      title: 'Informasi Otomasi & Pinout ESP32',
-      text: 'Di tab Pinout ini kamu bisa melihat ringkasan aturan otomasi serta daftar pin GPIO ESP32 dan nama Wi-Fi AP. Selamat mencoba!'
+      pose: 'nod',
+      title: 'Otomasi & Pinout ESP32',
+      text: 'Di tab Pinout ini kamu bisa melihat ringkasan aturan otomasi serta daftar pin GPIO ESP32. Selamat mencoba!'
     }
   ];
 
+  function ensureAudioAnalyser() {
+    if (audioCtx || !audioWelcome) return;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    try {
+      audioCtx = new Ctx();
+      const source = audioCtx.createMediaElementSource(audioWelcome);
+      audioAnalyser = audioCtx.createAnalyser();
+      audioAnalyser.fftSize = 64;
+      audioFreqData = new Uint8Array(audioAnalyser.frequencyBinCount);
+      source.connect(audioAnalyser);
+      audioAnalyser.connect(audioCtx.destination);
+    } catch (_e) {
+      audioCtx = null;
+      audioAnalyser = null;
+    }
+  }
+
+  function applyVoiceEnergy(energy) {
+    const clamped = Math.max(0, Math.min(1, energy));
+    if (welcomeCharWrap) welcomeCharWrap.style.setProperty('--voice-energy', clamped.toFixed(3));
+    if (tourAvatarWrap) tourAvatarWrap.style.setProperty('--voice-energy', clamped.toFixed(3));
+    if (btnWelcomeVoice) btnWelcomeVoice.style.setProperty('--voice-energy', clamped.toFixed(3));
+  }
+
+  function stopVoiceReactiveLoop() {
+    if (voiceAnimRaf) {
+      cancelAnimationFrame(voiceAnimRaf);
+      voiceAnimRaf = null;
+    }
+    applyVoiceEnergy(0);
+  }
+
+  function startVoiceReactiveLoop() {
+    if (voiceAnimRaf) return;
+    const tick = () => {
+      if (!isVoicePlaying && !isSynthSpeaking) {
+        stopVoiceReactiveLoop();
+        return;
+      }
+
+      let energy = 0;
+      if (audioAnalyser && audioFreqData && audioWelcome && !audioWelcome.paused) {
+        audioAnalyser.getByteFrequencyData(audioFreqData);
+        let sum = 0;
+        const bins = Math.min(12, audioFreqData.length);
+        for (let i = 0; i < bins; i++) sum += audioFreqData[i];
+        energy = Math.min(1, (sum / (bins * 255)) * 2.1);
+      } else if (isSynthSpeaking || (audioWelcome && !audioWelcome.paused)) {
+        speechSynthPhase += 0.24;
+        energy = 0.35 + Math.abs(Math.sin(speechSynthPhase)) * 0.55;
+      }
+
+      applyVoiceEnergy(energy);
+      voiceAnimRaf = requestAnimationFrame(tick);
+    };
+    voiceAnimRaf = requestAnimationFrame(tick);
+  }
+
   function setVoiceUi(playing, customLabel) {
     isVoicePlaying = Boolean(playing);
-    if (!btnWelcomeVoice || !welcomeVoiceLabel) return;
-    btnWelcomeVoice.classList.toggle('is-speaking', isVoicePlaying);
-    if (customLabel) {
-      welcomeVoiceLabel.textContent = customLabel;
-    } else {
-      welcomeVoiceLabel.textContent = isVoicePlaying ? 'Memutar Sambutan...' : 'Putar Suara Sambutan';
+    if (welcomeCharWrap) welcomeCharWrap.classList.toggle('is-speaking', isVoicePlaying);
+    if (btnWelcomeVoice && welcomeVoiceLabel) {
+      btnWelcomeVoice.classList.toggle('is-speaking', isVoicePlaying);
+      if (customLabel) {
+        welcomeVoiceLabel.textContent = customLabel;
+      } else {
+        welcomeVoiceLabel.textContent = isVoicePlaying ? 'Hentikan Sambutan' : 'Putar Suara Sambutan';
+      }
+    }
+    if (isVoicePlaying) {
+      startVoiceReactiveLoop();
+    } else if (!isSynthSpeaking) {
+      stopVoiceReactiveLoop();
+    }
+  }
+
+  function setTourSpeakUi(speaking) {
+    isSynthSpeaking = Boolean(speaking);
+    if (btnTourSpeak && tourSpeakLabel) {
+      btnTourSpeak.classList.toggle('is-speaking', isSynthSpeaking);
+      tourSpeakLabel.textContent = isSynthSpeaking ? 'Diam' : 'Suara';
+    }
+    if (isSynthSpeaking) {
+      startVoiceReactiveLoop();
+    } else if (!isVoicePlaying) {
+      stopVoiceReactiveLoop();
     }
   }
 
@@ -524,29 +638,38 @@
       } catch (_e) {}
     }
     setVoiceUi(false);
+    setTourSpeakUi(false);
   }
 
-  function speakFallback() {
+  function speakText(text, onDone) {
     if (!('speechSynthesis' in window)) {
-      setVoiceUi(false);
+      if (onDone) onDone();
       return;
     }
     try {
       window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(WELCOME_SPEECH_TEXT);
+      const utter = new SpeechSynthesisUtterance(text);
       utter.lang = 'id-ID';
-      utter.rate = 0.94;
-      utter.pitch = 1.08;
+      utter.rate = 0.96;
+      utter.pitch = 1.06;
       const voices = window.speechSynthesis.getVoices();
       const idFemale = voices.find(v => /jv|id/i.test(v.lang) && /female|gadis|siti|damayanti|google/i.test(v.name))
         || voices.find(v => /id/i.test(v.lang));
       if (idFemale) utter.voice = idFemale;
-      utter.onstart = () => setVoiceUi(true);
-      utter.onend = () => setVoiceUi(false);
-      utter.onerror = () => setVoiceUi(false);
+      utter.onstart = () => setTourSpeakUi(true);
+      utter.onboundary = () => { speechSynthPhase += 0.8; };
+      utter.onend = () => {
+        setTourSpeakUi(false);
+        if (onDone) onDone();
+      };
+      utter.onerror = () => {
+        setTourSpeakUi(false);
+        if (onDone) onDone();
+      };
       window.speechSynthesis.speak(utter);
     } catch (_e) {
-      setVoiceUi(false);
+      setTourSpeakUi(false);
+      if (onDone) onDone();
     }
   }
 
@@ -555,6 +678,12 @@
     stopWelcomeVoice();
 
     if (audioWelcome) {
+      if (isUserGesture) {
+        ensureAudioAnalyser();
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+      }
       audioWelcome.currentTime = 0;
       const p = audioWelcome.play();
       if (p && typeof p.then === 'function') {
@@ -562,14 +691,16 @@
           setVoiceUi(true);
         }).catch(() => {
           if (isUserGesture) {
-            speakFallback();
+            speakText(WELCOME_SPEECH_TEXT, () => setVoiceUi(false));
+            setVoiceUi(true);
           } else {
             setVoiceUi(false, 'Ketuk untuk Suara Sambutan');
           }
         });
       }
     } else if (isUserGesture) {
-      speakFallback();
+      speakText(WELCOME_SPEECH_TEXT, () => setVoiceUi(false));
+      setVoiceUi(true);
     }
   }
 
@@ -578,11 +709,70 @@
     audioWelcome.addEventListener('error', () => setVoiceUi(false));
   }
 
+  // Subtle mouse parallax tilt on Kirana Dewi (desktop pointer only)
+  if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+    document.addEventListener('pointermove', e => {
+      const nx = (e.clientX / window.innerWidth) - 0.5;
+      const ny = (e.clientY / window.innerHeight) - 0.5;
+      const mx = `${(nx * 8).toFixed(1)}px`;
+      const my = `${(ny * 5).toFixed(1)}px`;
+      const mtilt = `${(nx * 3).toFixed(2)}deg`;
+
+      if (welcomeOverlay && !welcomeOverlay.classList.contains('is-hidden') && welcomeCharWrap) {
+        welcomeCharWrap.style.setProperty('--mx', mx);
+        welcomeCharWrap.style.setProperty('--my', my);
+        welcomeCharWrap.style.setProperty('--mtilt', mtilt);
+      }
+      if (tourDock && !tourDock.hidden && tourAvatarWrap) {
+        tourAvatarWrap.style.setProperty('--mx', mx);
+        tourAvatarWrap.style.setProperty('--my', my);
+        tourAvatarWrap.style.setProperty('--mtilt', mtilt);
+      }
+    }, { passive: true });
+  }
+
+  function nodTourAvatar() {
+    if (!tourAvatarWrap) return;
+    tourAvatarWrap.classList.remove('is-nodding');
+    void tourAvatarWrap.offsetWidth;
+    tourAvatarWrap.classList.add('is-nodding');
+  }
+
+  function hideGuideReaction() {
+    if (reactionTimer) {
+      clearTimeout(reactionTimer);
+      reactionTimer = null;
+    }
+    if (guideReaction) guideReaction.hidden = true;
+  }
+
+  function triggerGuideReaction(message) {
+    if (tourDock && !tourDock.hidden) {
+      if (tourText) tourText.textContent = message;
+      nodTourAvatar();
+      return;
+    }
+    if (!guideReaction || !reactionText) return;
+    if (welcomeOverlay && !welcomeOverlay.classList.contains('is-hidden')) return;
+
+    reactionText.textContent = message;
+    guideReaction.hidden = false;
+    if (reactionTimer) clearTimeout(reactionTimer);
+    reactionTimer = setTimeout(() => {
+      hideGuideReaction();
+    }, 3200);
+  }
+
+  if (btnReactionClose) {
+    btnReactionClose.addEventListener('click', hideGuideReaction);
+  }
+
   function clearSpotlight() {
     if (activeSpotlightEl) {
       activeSpotlightEl.classList.remove('tour-spotlight');
       activeSpotlightEl = null;
     }
+    document.body.classList.remove('tour-has-spotlight');
   }
 
   function renderTourStep(index) {
@@ -603,10 +793,12 @@
       if (el) {
         el.classList.add('tour-spotlight');
         activeSpotlightEl = el;
+        document.body.classList.add('tour-has-spotlight');
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     }
 
+    tourDock.setAttribute('data-pose', step.pose || 'welcome');
     tourStepBadge.textContent = `${index + 1} / ${TOUR_STEPS.length}`;
     tourTitle.textContent = step.title;
     tourText.textContent = step.text;
@@ -614,6 +806,12 @@
     btnTourNext.textContent = index === TOUR_STEPS.length - 1 ? 'Selesai' : 'Lanjut';
     tourDock.hidden = false;
     document.body.classList.add('tour-active');
+    hideGuideReaction();
+    nodTourAvatar();
+
+    if (isTourVoiceEnabled) {
+      speakText(`${step.title}. ${step.text}`);
+    }
   }
 
   function startTour() {
@@ -625,30 +823,30 @@
 
   function endTour() {
     clearSpotlight();
-    tourIndex = -1;
-    document.body.classList.remove('tour-active');
+    stopWelcomeVoice();
+    isTourVoiceEnabled = false;
     if (tourDock) tourDock.hidden = true;
+    document.body.classList.remove('tour-active');
+    tourIndex = -1;
   }
 
   function dismissWelcome(immediate) {
-    stopWelcomeVoice();
     if (!welcomeOverlay || welcomeOverlay.classList.contains('is-hidden')) return;
+    stopWelcomeVoice();
     if (welcomeHideTimer) {
       clearTimeout(welcomeHideTimer);
       welcomeHideTimer = null;
     }
-
     if (immediate) {
       welcomeOverlay.classList.add('is-hidden');
       welcomeOverlay.classList.remove('is-leaving');
       return;
     }
-
     welcomeOverlay.classList.add('is-leaving');
     welcomeHideTimer = setTimeout(() => {
       welcomeOverlay.classList.add('is-hidden');
       welcomeHideTimer = null;
-    }, 360);
+    }, 300);
   }
 
   function showWelcome() {
@@ -715,6 +913,20 @@
       }
     });
 
+    if (btnTourSpeak) {
+      btnTourSpeak.addEventListener('click', () => {
+        hapticTap();
+        if (isSynthSpeaking) {
+          isTourVoiceEnabled = false;
+          stopWelcomeVoice();
+        } else {
+          isTourVoiceEnabled = true;
+          const step = TOUR_STEPS[tourIndex];
+          if (step) speakText(`${step.title}. ${step.text}`);
+        }
+      });
+    }
+
     if (btnTourPrev) {
       btnTourPrev.addEventListener('click', () => {
         hapticTap();
@@ -742,7 +954,6 @@
       });
     }
 
-    // Touch swipe gesture on tour card for mobile navigation
     if (tourDock) {
       let touchStartX = 0;
       tourDock.addEventListener('touchstart', e => {
@@ -770,6 +981,8 @@
           dismissWelcome(false);
         } else if (tourDock && !tourDock.hidden) {
           endTour();
+        } else if (guideReaction && !guideReaction.hidden) {
+          hideGuideReaction();
         }
       }
     });
