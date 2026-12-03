@@ -837,20 +837,45 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
    ========================================================================== */
 
 .mascot-btn {
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: flex-end;
   justify-content: center;
   border-radius: 16px;
   pointer-events: auto;
-  transition: transform 0.15s ease;
+  transform-origin: bottom center;
+  transition: transform 0.22s var(--spring);
 }
 
 .mascot-btn:hover {
-  transform: scale(1.03);
+  transform: scale3d(1.025, 1.025, 1);
 }
 
 .mascot-btn:active {
-  transform: scale(0.98);
+  transform: scale3d(0.975, 0.975, 1);
+}
+
+.voice-aura-ring {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(168, 74, 40, 0.32);
+  background: rgba(168, 74, 40, 0.05);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  transform: translate3d(-50%, 0, 0) scale3d(0.85, 0.85, 1);
+  will-change: transform, opacity;
+}
+
+.tour-avatar-popout .voice-aura-ring {
+  width: 88px;
+  height: 88px;
+  bottom: 26px;
 }
 
 .mascot-rig {
@@ -861,6 +886,7 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   pointer-events: none;
   transform-origin: bottom center;
   will-change: transform;
+  backface-visibility: hidden;
 }
 
 .mascot-rig-lg {
@@ -886,10 +912,12 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   width: 100%;
   height: 100%;
   display: block;
+  backface-visibility: hidden;
 }
 
 .mascot-body {
   z-index: 2;
+  transform: translateZ(0);
   filter: drop-shadow(0 14px 20px rgba(17, 24, 39, 0.16));
 }
 
@@ -907,22 +935,38 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 
 .rig-mouth-patch {
   opacity: 0;
+  will-change: opacity;
 }
 
-.rig-mouth-cavity,
-.rig-mouth-teeth,
+.rig-mouth-cavity {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center top;
+  will-change: transform, opacity;
+}
+
+.rig-mouth-teeth {
+  opacity: 0;
+  will-change: opacity;
+}
+
 .rig-mouth-lip {
   opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center top;
+  will-change: transform, opacity;
 }
 
 .rig-eyelid {
   transform-box: fill-box;
   transform-origin: center top;
-  transform: scaleY(0);
+  transform: scale3d(1, 0, 1);
+  will-change: transform;
 }
 
 .rig-lash {
   opacity: 0;
+  will-change: opacity;
 }
 
 /* ==========================================================================
@@ -1028,13 +1072,19 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 
 .welcome-character-popout {
   position: relative;
-  z-index: 3;
-  margin-top: -78px;
+  z-index: 5;
+  margin-top: -84px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   width: 100%;
+  overflow: visible;
   pointer-events: none;
+}
+
+.welcome-character-popout .mascot-rig {
+  -webkit-mask-image: linear-gradient(to bottom, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 84%, transparent 100%);
 }
 
 .welcome-copy {
@@ -1164,9 +1214,10 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   left: 0;
   z-index: 60;
   width: min(calc(100vw - 24px), 440px);
+  overflow: visible;
   pointer-events: none;
   will-change: transform;
-  transition: transform 0.55s var(--spring), opacity 0.25s ease;
+  transition: opacity 0.22s ease;
 }
 
 .tour-dock[hidden] {
@@ -1183,11 +1234,10 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   gap: 12px;
   padding: 14px 16px 14px 10px;
   border-radius: 22px;
-  background-color: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background-color: #FFFFFF;
   border: 1px solid rgba(17, 24, 39, 0.08);
-  box-shadow: 0 18px 46px rgba(17, 24, 39, 0.16);
+  box-shadow: 0 18px 44px rgba(17, 24, 39, 0.14);
+  contain: layout style;
 }
 
 .tour-avatar-popout {
@@ -1196,8 +1246,9 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   height: 104px;
   margin-top: -54px;
   margin-bottom: -14px;
-  margin-left: -12px;
+  margin-left: -14px;
   position: relative;
+  z-index: 5;
   display: flex;
   align-items: flex-end;
   justify-content: center;

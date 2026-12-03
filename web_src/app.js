@@ -466,6 +466,7 @@
 
   const welcomeOverlay = $('welcomeOverlay');
   const welcomeRig = $('welcomeRig');
+  const welcomeVoiceRing = $('welcomeVoiceRing');
   const btnWelcomeMascot = $('btnWelcomeMascot');
   const btnWelcomeClose = $('btnWelcomeClose');
   const btnWelcomeVoice = $('btnWelcomeVoice');
@@ -478,6 +479,7 @@
 
   const tourDock = $('tourDock');
   const tourRig = $('tourRig');
+  const tourVoiceRing = $('tourVoiceRing');
   const btnTourMascot = $('btnTourMascot');
   const tourStepBadge = $('tourStepBadge');
   const tourTitle = $('tourTitle');
@@ -501,18 +503,40 @@
   let tourIndex = -1;
   let activeSpotlightEl = null;
 
-  // Web Audio Analyser state
+  // Critically Damped Spring Physics (stiffness: 180, damping: 22, mass: 0.9)
+  function createSpring(value) {
+    return { x: value, v: 0, target: value };
+  }
+
+  function stepSpring(s, dt, stiffness = 180, damping = 22, mass = 0.9) {
+    const stepMax = 0.016;
+    let rem = dt;
+    while (rem > 0.0001) {
+      const h = Math.min(stepMax, rem);
+      const force = -stiffness * (s.x - s.target) - damping * s.v;
+      const accel = force / mass;
+      s.v += accel * h;
+      s.x += s.v * h;
+      rem -= h;
+    }
+    return s.x;
+  }
+
+  // Web Audio Analyser state + GPU Spring Channels
   let audioCtx = null;
   const analyserMap = new WeakMap();
   let smoothedEnergy = 0;
-  let armTargetDeg = 0;
-  let armCurrentDeg = 0;
-  let pointerTargetX = 0;
-  let pointerTargetY = 0;
-  let pointerX = 0;
-  let pointerY = 0;
-  let nodImpulse = 0;
-  let waveImpulse = 0;
+  let prevEnergy = 0;
+
+  const pxSpring = createSpring(0);
+  const pySpring = createSpring(0);
+  const armSpring = createSpring(2);
+  const nodSpring = createSpring(0);
+  const waveSpring = createSpring(0);
+  const dockXSpring = createSpring(0);
+  const dockYSpring = createSpring(0);
+  let dockSpringInitialized = false;
+
   let nextBlinkAt = performance.now() + 2600;
   let blinkProgress = 0;
   let rigRafId = null;
@@ -531,7 +555,7 @@
       tab: 'tab-perangkat',
       target: null,
       pose: 'welcome',
-      audio: '/tour-1.mp3?v=3',
+      audio: '/tour-1.mp3?v=5',
       title: 'Sugeng Rawuh di Rumah Joglo',
       text: 'Di halaman utama ini kamu bisa memantau sekaligus mengendalikan miniatur Rumah Joglo secara langsung.'
     },
@@ -539,7 +563,7 @@
       tab: 'tab-perangkat',
       target: 'cardDoor',
       pose: 'point-door',
-      audio: '/tour-2.mp3?v=3',
+      audio: '/tour-2.mp3?v=5',
       title: 'Kontrol Pintu Servo Halus',
       text: 'Tekan "Buka 2 detik" untuk siklus otomatis, atau pilih "Buka terus" dan "Tutup" secara manual.'
     },
@@ -547,7 +571,7 @@
       tab: 'tab-perangkat',
       target: 'cardFlame',
       pose: 'alert',
-      audio: '/tour-3.mp3?v=3',
+      audio: '/tour-3.mp3?v=5',
       title: 'Sensor Api & Evakuasi Darurat',
       text: 'Nyala api terdeteksi dalam 15 ms langsung membuka pintu penuh dan membunyikan alarm. Tombol kanan untuk ubah logika sensor.'
     },
@@ -555,7 +579,7 @@
       tab: 'tab-perangkat',
       target: 'cardDist',
       pose: 'point-sensor',
-      audio: '/tour-4.mp3?v=3',
+      audio: '/tour-4.mp3?v=5',
       title: 'Sensor Jarak Ultrasonik',
       text: 'Dekatkan tangan 10 cm atau kurang di depan sensor, pintunya otomatis terbuka selama 2 detik.'
     },
@@ -563,7 +587,7 @@
       tab: 'tab-perangkat',
       target: 'cardTemp',
       pose: 'point-sensor',
-      audio: '/tour-5.mp3?v=3',
+      audio: '/tour-5.mp3?v=5',
       title: 'Pemantauan Suhu & Kelembaban',
       text: 'Memantau suhu ruangan dan kelembapan udara langsung. Ketuk aku untuk mendengarkan angka terbarunya.'
     },
@@ -571,7 +595,7 @@
       tab: 'tab-info',
       target: 'view-info',
       pose: 'nod',
-      audio: '/tour-6.mp3?v=3',
+      audio: '/tour-6.mp3?v=5',
       title: 'Otomasi & Pinout ESP32',
       text: 'Ringkasan aturan otomasi dan daftar pin mikrokontroler tersedia di tab Pinout ini. Selamat bereksperimen!'
     }
@@ -588,7 +612,7 @@
       if (!audioCtx) audioCtx = new Ctx();
       const source = audioCtx.createMediaElementSource(mediaEl);
       const analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 64;
+      analyser.fftSize = 128;
       analyser.smoothingTimeConstant = 0.55;
       source.connect(analyser);
       analyser.connect(audioCtx.destination);
@@ -600,25 +624,44 @@
     }
   }
 
+  // Isolate human vocal frequency band (~300 Hz to 3.4 kHz)
   function readMediaEnergy(mediaEl) {
     if (!mediaEl || mediaEl.paused || mediaEl.ended) return 0;
     const entry = analyserMap.get(mediaEl);
-    if (!entry) return 0.45;
+    if (!entry || !audioCtx) return 0.42;
     entry.analyser.getByteFrequencyData(entry.bins);
+    const binHz = audioCtx.sampleRate / entry.analyser.fftSize;
+    const lo = Math.max(1, Math.floor(300 / binHz));
+    const hi = Math.min(entry.bins.length - 1, Math.ceil(3400 / binHz));
     let sum = 0;
-    const count = Math.min(12, entry.bins.length);
-    for (let i = 0; i < count; i++) sum += entry.bins[i];
-    const norm = sum / (count * 255);
-    return Math.min(1, Math.max(0, (norm - 0.03) * 2.6));
+    let count = 0;
+    for (let i = lo; i <= hi; i++) {
+      sum += entry.bins[i];
+      count++;
+    }
+    const norm = count > 0 ? sum / (count * 255) : 0;
+    return Math.min(1, Math.max(0, (norm - 0.03) * 2.8));
   }
 
-  function applyRigPose(rigEl, bodyY, bodyTilt, armDeg, mouthOpen, blinkAmt) {
+  // Pure GPU-composited transforms & opacity only (zero layout reflow or SVG path mutation)
+  function applyRigPose(rigEl, ringEl, bodyY, bodyTilt, armDeg, mouthOpen, blinkAmt) {
     if (!rigEl) return;
-    rigEl.style.transform = `translate3d(${pointerX.toFixed(2)}px, ${(bodyY + pointerY).toFixed(2)}px, 0) rotate(${bodyTilt.toFixed(2)}deg)`;
+    rigEl.style.transform = `translate3d(${pxSpring.x.toFixed(2)}px, ${(bodyY + pySpring.x).toFixed(2)}px, 0) rotate(${bodyTilt.toFixed(2)}deg)`;
 
     const armEl = rigEl.querySelector('.mascot-arm');
     if (armEl) {
       armEl.style.transform = `rotate(${armDeg.toFixed(2)}deg)`;
+    }
+
+    if (ringEl) {
+      if (mouthOpen > 0.03 && !reducedMotion) {
+        const ringScale = 0.92 + mouthOpen * 0.34;
+        const ringOpacity = Math.min(0.85, mouthOpen * 1.15);
+        ringEl.style.opacity = ringOpacity.toFixed(3);
+        ringEl.style.transform = `translate3d(-50%, 0, 0) scale3d(${ringScale.toFixed(3)}, ${ringScale.toFixed(3)}, 1)`;
+      } else {
+        ringEl.style.opacity = '0';
+      }
     }
 
     const patch = rigEl.querySelector('.rig-mouth-patch');
@@ -629,22 +672,19 @@
       const mOpacity = mouthOpen > 0.04 ? Math.min(1, mouthOpen * 4.5) : 0;
       patch.style.opacity = mOpacity.toFixed(2);
       cavity.style.opacity = mOpacity.toFixed(2);
-      teeth.style.opacity = (mOpacity * (mouthOpen > 0.16 ? 1 : 0.4)).toFixed(2);
+      teeth.style.opacity = (mOpacity * (mouthOpen > 0.18 ? 0.95 : 0.3)).toFixed(2);
       lip.style.opacity = mOpacity.toFixed(2);
 
-      const ry = 0.55 + mouthOpen * 3.5;
-      const rx = 5.4 + mouthOpen * 1.3;
-      cavity.setAttribute('ry', ry.toFixed(2));
-      cavity.setAttribute('rx', rx.toFixed(2));
-      cavity.setAttribute('cy', (0.3 + mouthOpen * 0.9).toFixed(2));
-      const lipY = 0.6 + mouthOpen * 3.6;
-      lip.setAttribute('d', `M-${(rx + 0.6).toFixed(1)} -0.3 Q0 ${lipY.toFixed(2)} ${(rx + 0.6).toFixed(1)} -0.3`);
+      const sx = 0.85 + mouthOpen * 0.22;
+      const sy = 0.16 + mouthOpen * 0.88;
+      cavity.style.transform = `scale3d(${sx.toFixed(3)}, ${sy.toFixed(3)}, 1)`;
+      lip.style.transform = `translate3d(0, ${(mouthOpen * 2.1).toFixed(2)}px, 0) scale3d(${sx.toFixed(3)}, 1, 1)`;
     }
 
     const lids = rigEl.querySelectorAll('.rig-eyelid');
     const lashes = rigEl.querySelectorAll('.rig-lash');
     lids.forEach(el => {
-      el.style.transform = `scaleY(${blinkAmt.toFixed(3)})`;
+      el.style.transform = `scale3d(1, ${blinkAmt.toFixed(3)}, 1)`;
     });
     lashes.forEach(el => {
       el.style.opacity = blinkAmt > 0.15 ? blinkAmt.toFixed(2) : '0';
@@ -652,7 +692,7 @@
   }
 
   function rigLoop(now) {
-    const dt = Math.min(0.05, (now - lastRigTime) / 1000);
+    const dt = Math.min(0.033, Math.max(0.001, (now - lastRigTime) / 1000));
     lastRigTime = now;
 
     const welcomeVisible = welcomeOverlay && !welcomeOverlay.classList.contains('is-hidden');
@@ -664,55 +704,80 @@
       return;
     }
 
-    // Raw audio amplitude from whichever voice channel is active
     let rawEnergy = 0;
     if (isWelcomePlaying) rawEnergy = Math.max(rawEnergy, readMediaEnergy(audioWelcome));
     if (isTourAudioPlaying) rawEnergy = Math.max(rawEnergy, readMediaEnergy(audioTour));
 
-    // Smooth exponential filter for 60 FPS fluid lip-sync
-    const lerpSpeed = rawEnergy > smoothedEnergy ? 0.34 : 0.22;
-    smoothedEnergy += (rawEnergy - smoothedEnergy) * lerpSpeed;
+    const attackAlpha = 1 - Math.exp(-dt * 24);
+    const releaseAlpha = 1 - Math.exp(-dt * 12);
+    smoothedEnergy += (rawEnergy - smoothedEnergy) * (rawEnergy > smoothedEnergy ? attackAlpha : releaseAlpha);
 
-    // Smooth pointer parallax + arm target + nod/wave decay
-    pointerX += (pointerTargetX - pointerX) * 0.12;
-    pointerY += (pointerTargetY - pointerY) * 0.12;
-    armCurrentDeg += (armTargetDeg - armCurrentDeg) * 0.12;
-    nodImpulse *= Math.pow(0.04, dt);
-    waveImpulse *= Math.pow(0.14, dt);
+    // Subtle vocal emphasis nod when energy rises sharply
+    if (smoothedEnergy - prevEnergy > 0.16 && smoothedEnergy > 0.42) {
+      nodSpring.v += 18;
+    }
+    prevEnergy = smoothedEnergy;
 
-    // Natural eye blink every ~3.4 - 5.2 seconds
+    // Step critically damped springs (stiffness 180, damping 22, mass 0.9)
+    stepSpring(pxSpring, dt, 140, 20, 0.9);
+    stepSpring(pySpring, dt, 140, 20, 0.9);
+    stepSpring(armSpring, dt, 180, 22, 0.9);
+    stepSpring(nodSpring, dt, 180, 22, 0.9);
+    stepSpring(waveSpring, dt, 180, 14, 0.9);
+    if (waveSpring.x > 0.01) {
+      waveSpring.target = 0;
+    }
+
+    // Recompute target dock position continuously during scroll/layout and integrate via spring
+    if (tourVisible) {
+      updateTourDockTargets();
+      if (reducedMotion || !dockSpringInitialized) {
+        dockXSpring.x = dockXSpring.target;
+        dockYSpring.x = dockYSpring.target;
+        dockXSpring.v = 0;
+        dockYSpring.v = 0;
+        dockSpringInitialized = true;
+      } else {
+        stepSpring(dockXSpring, dt, 180, 22, 0.9);
+        stepSpring(dockYSpring, dt, 180, 22, 0.9);
+      }
+      tourDock.style.transform = `translate3d(${dockXSpring.x.toFixed(2)}px, ${dockYSpring.x.toFixed(2)}px, 0)`;
+    }
+
+    // Natural eye blink every ~3.2 - 5.4 seconds
     if (now >= nextBlinkAt && blinkProgress === 0) {
       blinkProgress = 0.001;
     }
     let blinkAmt = 0;
     if (blinkProgress > 0) {
-      blinkProgress += dt / 0.17; // 170ms natural blink cycle
+      blinkProgress += dt / 0.16;
       if (blinkProgress >= 1) {
         blinkProgress = 0;
         nextBlinkAt = now + 3200 + Math.random() * 2200;
       } else {
-        blinkAmt = Math.sin(blinkProgress * Math.PI);
+        blinkAmt = 0.5 * (1 - Math.cos(2 * Math.PI * blinkProgress));
       }
     }
 
     const t = now * 0.001;
     const isSpeaking = smoothedEnergy > 0.04;
-    const breathY = reducedMotion ? 0 : Math.sin(t * 1.9) * 2.2 + nodImpulse * 4.5;
-    const speechBobY = (reducedMotion || !isSpeaking) ? 0 : Math.sin(t * 10.5) * smoothedEnergy * 1.4;
-    const bodyTilt = reducedMotion
-      ? 0
-      : Math.sin(t * 1.1) * 0.6 + (isSpeaking ? Math.sin(t * 4.2) * smoothedEnergy * 2.1 : 0) + (pointerX * 0.28);
-    const interactiveWave = reducedMotion ? 0 : Math.sin(t * 11.5) * waveImpulse * 16;
-    const armWave = reducedMotion
-      ? armCurrentDeg
-      : armCurrentDeg + Math.sin(t * 2.1) * 2.6 + interactiveWave + (isSpeaking ? Math.sin(t * 6.4) * (2.5 + smoothedEnergy * 9.5) : 0);
+    // Unsynced organic breathing (4.0s) & micro-sway (5.5s)
+    const breathY = reducedMotion ? 0 : Math.sin(t * 1.57) * 2.8 + nodSpring.x;
+    const microSway = reducedMotion ? 0 : Math.sin(t * 1.13 + 0.8) * 1.15;
+    const speakLean = (reducedMotion || !isSpeaking) ? 0 : 0.7 + Math.sin(t * 4.4) * smoothedEnergy * 1.8;
+    const bodyTilt = microSway + speakLean + (pxSpring.x * 0.3);
+
+    const armDrift = reducedMotion ? 0 : Math.sin(t * 1.37 + 0.4) * 2.4;
+    const interactiveWave = reducedMotion ? 0 : Math.sin(t * 11.5) * waveSpring.x * 16;
+    const speechGesture = (reducedMotion || !isSpeaking) ? 0 : Math.sin(t * 6.2) * (2.2 + smoothedEnergy * 8.5);
+    const armWave = armSpring.x + armDrift + interactiveWave + speechGesture;
 
     if (welcomeVisible) {
-      applyRigPose(welcomeRig, breathY + speechBobY, bodyTilt, armWave, smoothedEnergy, blinkAmt);
+      applyRigPose(welcomeRig, welcomeVoiceRing, breathY, bodyTilt, armWave, smoothedEnergy, blinkAmt);
       if (btnWelcomeVoice) btnWelcomeVoice.style.setProperty('--voice-energy', smoothedEnergy.toFixed(3));
     }
     if (tourVisible) {
-      applyRigPose(tourRig, breathY + speechBobY, bodyTilt, armWave, smoothedEnergy, blinkAmt);
+      applyRigPose(tourRig, tourVoiceRing, breathY, bodyTilt, armWave, smoothedEnergy, blinkAmt);
     }
     if (reactionVisible && reactionRig) {
       const rArm = reactionRig.querySelector('.mascot-arm');
@@ -822,13 +887,13 @@
     audioTour.addEventListener('error', () => setTourAudioUi(false));
   }
 
-  // Smooth desktop pointer parallax
+  // Smooth desktop pointer parallax fed into spring targets
   if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
     document.addEventListener('pointermove', e => {
       const nx = (e.clientX / window.innerWidth) - 0.5;
       const ny = (e.clientY / window.innerHeight) - 0.5;
-      pointerTargetX = nx * 7;
-      pointerTargetY = ny * 4;
+      pxSpring.target = nx * 7;
+      pySpring.target = ny * 4;
     }, { passive: true });
   }
 
@@ -841,8 +906,10 @@
   }
 
   function triggerGuideReaction(message) {
-    nodImpulse = 1;
-    waveImpulse = 0.8;
+    nodSpring.v += 55;
+    waveSpring.x = 1;
+    waveSpring.v = 0;
+    waveSpring.target = 0;
     if (tourDock && !tourDock.hidden) {
       if (tourText) tourText.textContent = message;
       ensureRigRunning();
@@ -864,7 +931,7 @@
     btnReactionClose.addEventListener('click', hideGuideReaction);
   }
 
-  function positionTourDock() {
+  function updateTourDockTargets() {
     if (!tourDock || tourDock.hidden) return;
     const step = TOUR_STEPS[tourIndex];
     const vw = window.innerWidth;
@@ -882,11 +949,9 @@
       if (el) {
         const rect = el.getBoundingClientRect();
         if (vw >= 900) {
-          // Desktop: glide right beside the spotlighted card
           const onLeftColumn = rect.left + rect.width / 2 < vw / 2;
           if (onLeftColumn) {
             tx = Math.min(vw - dockW - margin, rect.right + 18);
-            // If card is wide, place near its bottom-right
             if (tx + dockW > vw - margin || tx < rect.right - 20) {
               tx = Math.min(vw - dockW - margin, rect.left + 20);
               ty = Math.min(vh - dockH - navClearance, rect.bottom + 14);
@@ -894,7 +959,6 @@
               ty = Math.max(84, Math.min(vh - dockH - navClearance, rect.top + (rect.height - dockH) / 2));
             }
           } else {
-            // Card is on the right column: place guide cleanly to the left of the card
             const leftSpace = rect.left - dockW - 20;
             if (leftSpace >= margin) {
               tx = leftSpace;
@@ -905,7 +969,6 @@
             }
           }
         } else {
-          // Mobile/tablet: glide cleanly below the spotlighted card, or above if near bottom nav
           tx = Math.max(margin, Math.min(vw - dockW - margin, (vw - dockW) / 2));
           const belowY = rect.bottom + 18;
           const aboveY = rect.top - dockH - 14;
@@ -920,9 +983,8 @@
       }
     }
 
-    tx = Math.max(margin, Math.min(vw - dockW - margin, tx));
-    ty = Math.max(76, Math.min(vh - dockH - navClearance, ty));
-    tourDock.style.transform = `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, 0)`;
+    dockXSpring.target = Math.max(margin, Math.min(vw - dockW - margin, tx));
+    dockYSpring.target = Math.max(76, Math.min(vh - dockH - navClearance, ty));
   }
 
   function clearSpotlight() {
@@ -960,8 +1022,8 @@
 
     const pose = step.pose || 'welcome';
     tourDock.setAttribute('data-pose', pose);
-    armTargetDeg = POSE_ARM_DEG[pose] || 0;
-    nodImpulse = 1;
+    armSpring.target = POSE_ARM_DEG[pose] || 0;
+    nodSpring.v += 45;
 
     tourStepBadge.textContent = `${index + 1} / ${TOUR_STEPS.length}`;
     tourTitle.textContent = step.title;
@@ -971,23 +1033,19 @@
     tourDock.hidden = false;
     document.body.classList.add('tour-active');
     hideGuideReaction();
+    updateTourDockTargets();
     ensureRigRunning();
-
-    requestAnimationFrame(positionTourDock);
-    setTimeout(positionTourDock, 260);
 
     if (isTourVoiceEnabled && step.audio) {
       playTourStepAudio(step.audio);
     }
   }
 
-  window.addEventListener('resize', positionTourDock, { passive: true });
-  window.addEventListener('scroll', positionTourDock, { passive: true });
-
   function startTour() {
     if (lastData && lastData.flame) return;
     hapticTap();
     isTourVoiceEnabled = true;
+    dockSpringInitialized = false;
     dismissWelcome(false);
     renderTourStep(0);
   }
@@ -996,6 +1054,7 @@
     clearSpotlight();
     stopAllGuideAudio();
     if (tourDock) tourDock.hidden = true;
+    dockSpringInitialized = false;
     document.body.classList.remove('tour-active');
     tourIndex = -1;
   }
@@ -1030,7 +1089,7 @@
       clearTimeout(welcomeHideTimer);
       welcomeHideTimer = null;
     }
-    armTargetDeg = POSE_ARM_DEG.welcome;
+    armSpring.target = POSE_ARM_DEG.welcome;
     welcomeOverlay.classList.remove('is-hidden', 'is-leaving');
     ensureRigRunning();
     playWelcomeVoice(false);
@@ -1043,8 +1102,10 @@
       btnWelcomeMascot.addEventListener('click', () => {
         hapticTap();
         unlockAudio();
-        nodImpulse = 1;
-        waveImpulse = 1;
+        nodSpring.v += 55;
+        waveSpring.x = 1;
+        waveSpring.v = 0;
+        waveSpring.target = 0;
         blinkProgress = 0.001;
         ensureRigRunning();
         if (!isWelcomePlaying) playWelcomeVoice(true);
@@ -1054,8 +1115,10 @@
     if (btnTourMascot) {
       btnTourMascot.addEventListener('click', () => {
         hapticTap();
-        nodImpulse = 1;
-        waveImpulse = 1;
+        nodSpring.v += 55;
+        waveSpring.x = 1;
+        waveSpring.v = 0;
+        waveSpring.target = 0;
         blinkProgress = 0.001;
         ensureRigRunning();
         const step = TOUR_STEPS[tourIndex];
@@ -1073,7 +1136,7 @@
           tourText.textContent = `Jarak terbaca sekarang: ${cm}. Dekatkan tangan di bawah 10 cm untuk memicu pintu otomatis.`;
         } else if (step.target === 'cardTemp') {
           tourText.textContent = d.tempValid
-            ? `Suhu ruangan sekarang ${Number(d.temp).toFixed(1)} °C dengan kelembaban ${Number(d.humidity).toFixed(0)}%.`
+            ? `Suhu ruangan sekarang ${Number(d.temp).toFixed(1)} \u00b0C dengan kelembaban ${Number(d.humidity).toFixed(0)}%.`
             : 'Sedang menunggu pembacaan suhu terbaru dari sensor DHT11.';
         } else {
           tourText.textContent = step.text;
