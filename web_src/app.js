@@ -1,6 +1,6 @@
 /**
  * Rumah Joglo - Smart Home Controller
- * Clean Minimalist UI + Pop-Out Interactive Guide (Kirana Dewi)
+ * Warm Stone Minimalist + Smooth 60 FPS Rigged Pop-Out Guide (Kirana Dewi)
  */
 
 (() => {
@@ -196,7 +196,6 @@
     lastData = d;
     const isEvacuation = Boolean(d.flame);
 
-    // 1. Pintu (tahan UI optimistik sementara menunggu konfirmasi ESP32)
     const now = Date.now();
     if (isEvacuation || !expectedDoorMode || d.door === expectedDoorMode || now >= doorHoldUntil) {
       expectedDoorMode = null;
@@ -204,7 +203,6 @@
       applyDoorVisual(d.door, isEvacuation);
     }
 
-    // 2. Sensor Api
     const cardFlame = $('cardFlame');
     const flameBadge = $('flameBadge');
     const flameStatus = $('flameStatusText');
@@ -236,7 +234,6 @@
     flameBtn.setAttribute('aria-label', `Logika sensor api: ${currentLogic}. Tekan untuk ganti ke ${nextLogic}`);
     flameBtn.title = `Ganti ke ${nextLogic}`;
 
-    // 3. Jarak (Ultrasonik + Pemicu Pintu)
     const threshold = (typeof d.maxDistance === 'number' && d.maxDistance > 0)
       ? d.maxDistance
       : CONFIG.ULTRASONIC_TRIGGER_CM;
@@ -284,7 +281,6 @@
       infoUltrasonicPins.textContent = `D${d.trigPin} Trig, D${d.echoPin} Echo`;
     }
 
-    // 4. Suhu & Kelembaban (DHT11)
     const tempNum = $('tempMetricNum');
     const tempFill = $('tempProgressFill');
     const humText = $('humText');
@@ -301,7 +297,6 @@
     }
   }
 
-  // Kirim perintah prioritas
   async function sendCommand(path, optimisticFn, errorMessage) {
     abortActivePoll();
     const myVersion = ++stateVersion;
@@ -327,7 +322,6 @@
     }
   }
 
-  // Door Controls (Optimistic UI + Guide Micro-Reactions)
   $('btnDoorAuto').addEventListener('click', () => {
     if (lastData && lastData.flame) return;
     hapticTap();
@@ -391,7 +385,7 @@
     });
   }
 
-  // Tab Navigation (Click + Arrow Keys per WCAG APG)
+  // Tab Navigation
   const tabs = Array.from(document.querySelectorAll('.nav-tab'));
   const panels = Array.from(document.querySelectorAll('.view-panel'));
 
@@ -448,11 +442,11 @@
   }
 
   // =========================================================================
-  // INTERACTIVE POP-OUT GUIDE (Kirana Dewi): Audio-Reactive + Parallax + Tur
+  // 60 FPS 2D RIGGED GUIDE (Lip-Sync Mouth + Eyelid Blink + Arm Gesture + Glide)
   // =========================================================================
 
   const welcomeOverlay = $('welcomeOverlay');
-  const welcomeCharWrap = $('welcomeCharWrap');
+  const welcomeRig = $('welcomeRig');
   const btnWelcomeClose = $('btnWelcomeClose');
   const btnWelcomeVoice = $('btnWelcomeVoice');
   const welcomeVoiceLabel = $('welcomeVoiceLabel');
@@ -460,9 +454,10 @@
   const btnWelcomeEnter = $('btnWelcomeEnter');
   const btnReplayWelcome = $('btnReplayWelcome');
   const audioWelcome = $('audioWelcome');
+  const audioTour = $('audioTour');
 
   const tourDock = $('tourDock');
-  const tourAvatarWrap = $('tourAvatarWrap');
+  const tourRig = $('tourRig');
   const tourStepBadge = $('tourStepBadge');
   const tourTitle = $('tourTitle');
   const tourText = $('tourText');
@@ -473,37 +468,56 @@
   const btnTourClose = $('btnTourClose');
 
   const guideReaction = $('guideReaction');
+  const reactionRig = $('reactionRig');
   const reactionText = $('reactionText');
   const btnReactionClose = $('btnReactionClose');
 
-  const WELCOME_SPEECH_TEXT = 'Halo, Sugeng Rawuh! Kenalin, aku Kirana Dewi, pemandu Rumah Joglo pintar ini. Monggo, mari aku pandu mengenal fitur-fiturnya.';
   let welcomeHideTimer = null;
   let reactionTimer = null;
-  let isVoicePlaying = false;
-  let isTourVoiceEnabled = false;
+  let isWelcomePlaying = false;
+  let isTourAudioPlaying = false;
+  let isTourVoiceEnabled = true;
   let tourIndex = -1;
   let activeSpotlightEl = null;
 
-  // Web Audio Analyser for real-time voice-reactive animation
+  // Web Audio Analyser state
   let audioCtx = null;
-  let audioAnalyser = null;
-  let audioFreqData = null;
-  let voiceAnimRaf = null;
-  let speechSynthPhase = 0;
-  let isSynthSpeaking = false;
+  const analyserMap = new WeakMap();
+  let smoothedEnergy = 0;
+  let armTargetDeg = 0;
+  let armCurrentDeg = 0;
+  let pointerTargetX = 0;
+  let pointerTargetY = 0;
+  let pointerX = 0;
+  let pointerY = 0;
+  let nodImpulse = 0;
+  let nextBlinkAt = performance.now() + 2600;
+  let blinkProgress = 0;
+  let rigRafId = null;
+  let lastRigTime = performance.now();
+
+  const POSE_ARM_DEG = {
+    welcome: 2,
+    'point-door': -14,
+    alert: -18,
+    'point-sensor': 9,
+    nod: 4
+  };
 
   const TOUR_STEPS = [
     {
       tab: 'tab-perangkat',
       target: null,
       pose: 'welcome',
+      audio: '/tour-1.mp3',
       title: 'Sugeng Rawuh di Rumah Joglo',
-      text: 'Halo, saya Kirana Dewi. Mari saya tunjukkan kendali pintar miniatur Rumah Joglo berbasis ESP32 ini.'
+      text: 'Halo, aku Kirana Dewi! Di sini kamu bisa memantau sekaligus mengendalikan miniatur Rumah Joglo secara langsung.'
     },
     {
       tab: 'tab-perangkat',
       target: 'cardDoor',
       pose: 'point-door',
+      audio: '/tour-2.mp3',
       title: 'Kontrol Pintu Servo Halus',
       text: 'Pilih "Buka 2 detik" untuk siklus otomatis, atau tekan "Buka terus" dan "Tutup" untuk kendali manual.'
     },
@@ -511,6 +525,7 @@
       tab: 'tab-perangkat',
       target: 'cardFlame',
       pose: 'alert',
+      audio: '/tour-3.mp3',
       title: 'Sensor Api & Evakuasi Darurat',
       text: 'Jika api terdeteksi (15 ms), pintu langsung terbuka penuh dan alarm aktif. Tombol kanan mengubah logika sensor.'
     },
@@ -518,6 +533,7 @@
       tab: 'tab-perangkat',
       target: 'cardDist',
       pose: 'point-sensor',
+      audio: '/tour-4.mp3',
       title: 'Sensor Jarak Ultrasonik',
       text: 'Saat objek terdeteksi pada jarak 10 cm atau kurang, pintu otomatis terbuka dan menahan 2 detik.'
     },
@@ -525,217 +541,271 @@
       tab: 'tab-perangkat',
       target: 'cardTemp',
       pose: 'point-sensor',
+      audio: '/tour-5.mp3',
       title: 'Pemantauan Suhu & Kelembaban',
-      text: 'Menampilkan suhu ruangan (°C) dan tingkat kelembaban (%) secara langsung dari sensor DHT11.'
+      text: 'Menampilkan suhu ruangan (\u00b0C) dan tingkat kelembaban (%) secara langsung dari sensor DHT11.'
     },
     {
       tab: 'tab-info',
       target: 'view-info',
       pose: 'nod',
+      audio: '/tour-6.mp3',
       title: 'Otomasi & Pinout ESP32',
-      text: 'Di tab Pinout ini kamu bisa melihat ringkasan aturan otomasi serta daftar pin GPIO ESP32. Selamat mencoba!'
+      text: 'Di tab Pinout ini kamu bisa melihat ringkasan aturan otomasi serta daftar pin mikrokontroler. Selamat mencoba!'
     }
   ];
 
-  function ensureAudioAnalyser() {
-    if (audioCtx || !audioWelcome) return;
+  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function ensureAudioAnalyser(mediaEl) {
+    if (!mediaEl) return null;
+    if (analyserMap.has(mediaEl)) return analyserMap.get(mediaEl);
     const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
+    if (!Ctx) return null;
     try {
-      audioCtx = new Ctx();
-      const source = audioCtx.createMediaElementSource(audioWelcome);
-      audioAnalyser = audioCtx.createAnalyser();
-      audioAnalyser.fftSize = 64;
-      audioFreqData = new Uint8Array(audioAnalyser.frequencyBinCount);
-      source.connect(audioAnalyser);
-      audioAnalyser.connect(audioCtx.destination);
+      if (!audioCtx) audioCtx = new Ctx();
+      const source = audioCtx.createMediaElementSource(mediaEl);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 64;
+      analyser.smoothingTimeConstant = 0.55;
+      source.connect(analyser);
+      analyser.connect(audioCtx.destination);
+      const entry = { analyser, bins: new Uint8Array(analyser.frequencyBinCount) };
+      analyserMap.set(mediaEl, entry);
+      return entry;
     } catch (_e) {
-      audioCtx = null;
-      audioAnalyser = null;
+      return null;
     }
   }
 
-  function applyVoiceEnergy(energy) {
-    const clamped = Math.max(0, Math.min(1, energy));
-    if (welcomeCharWrap) welcomeCharWrap.style.setProperty('--voice-energy', clamped.toFixed(3));
-    if (tourAvatarWrap) tourAvatarWrap.style.setProperty('--voice-energy', clamped.toFixed(3));
-    if (btnWelcomeVoice) btnWelcomeVoice.style.setProperty('--voice-energy', clamped.toFixed(3));
+  function readMediaEnergy(mediaEl) {
+    if (!mediaEl || mediaEl.paused || mediaEl.ended) return 0;
+    const entry = analyserMap.get(mediaEl);
+    if (!entry) return 0.45;
+    entry.analyser.getByteFrequencyData(entry.bins);
+    let sum = 0;
+    const count = Math.min(12, entry.bins.length);
+    for (let i = 0; i < count; i++) sum += entry.bins[i];
+    const norm = sum / (count * 255);
+    return Math.min(1, Math.max(0, (norm - 0.03) * 2.6));
   }
 
-  function stopVoiceReactiveLoop() {
-    if (voiceAnimRaf) {
-      cancelAnimationFrame(voiceAnimRaf);
-      voiceAnimRaf = null;
+  function applyRigPose(rigEl, bodyY, bodyTilt, armDeg, mouthOpen, blinkAmt) {
+    if (!rigEl) return;
+    rigEl.style.transform = `translate3d(${pointerX.toFixed(2)}px, ${(bodyY + pointerY).toFixed(2)}px, 0) rotate(${bodyTilt.toFixed(2)}deg)`;
+
+    const armEl = rigEl.querySelector('.mascot-arm');
+    if (armEl) {
+      armEl.style.transform = `rotate(${armDeg.toFixed(2)}deg)`;
     }
-    applyVoiceEnergy(0);
+
+    const patch = rigEl.querySelector('.rig-mouth-patch');
+    const cavity = rigEl.querySelector('.rig-mouth-cavity');
+    const teeth = rigEl.querySelector('.rig-mouth-teeth');
+    const lip = rigEl.querySelector('.rig-mouth-lip');
+    if (patch && cavity && teeth && lip) {
+      const mOpacity = mouthOpen > 0.04 ? Math.min(1, mouthOpen * 4.5) : 0;
+      patch.style.opacity = mOpacity.toFixed(2);
+      cavity.style.opacity = mOpacity.toFixed(2);
+      teeth.style.opacity = (mOpacity * (mouthOpen > 0.16 ? 1 : 0.4)).toFixed(2);
+      lip.style.opacity = mOpacity.toFixed(2);
+
+      const ry = 0.55 + mouthOpen * 3.5;
+      const rx = 5.4 + mouthOpen * 1.3;
+      cavity.setAttribute('ry', ry.toFixed(2));
+      cavity.setAttribute('rx', rx.toFixed(2));
+      cavity.setAttribute('cy', (0.3 + mouthOpen * 0.9).toFixed(2));
+      const lipY = 0.6 + mouthOpen * 3.6;
+      lip.setAttribute('d', `M-${(rx + 0.6).toFixed(1)} -0.3 Q0 ${lipY.toFixed(2)} ${(rx + 0.6).toFixed(1)} -0.3`);
+    }
+
+    const lids = rigEl.querySelectorAll('.rig-eyelid');
+    const lashes = rigEl.querySelectorAll('.rig-lash');
+    lids.forEach(el => {
+      el.style.transform = `scaleY(${blinkAmt.toFixed(3)})`;
+    });
+    lashes.forEach(el => {
+      el.style.opacity = blinkAmt > 0.15 ? blinkAmt.toFixed(2) : '0';
+    });
   }
 
-  function startVoiceReactiveLoop() {
-    if (voiceAnimRaf) return;
-    const tick = () => {
-      if (!isVoicePlaying && !isSynthSpeaking) {
-        stopVoiceReactiveLoop();
-        return;
-      }
+  function rigLoop(now) {
+    const dt = Math.min(0.05, (now - lastRigTime) / 1000);
+    lastRigTime = now;
 
-      let energy = 0;
-      if (audioAnalyser && audioFreqData && audioWelcome && !audioWelcome.paused) {
-        audioAnalyser.getByteFrequencyData(audioFreqData);
-        let sum = 0;
-        const bins = Math.min(12, audioFreqData.length);
-        for (let i = 0; i < bins; i++) sum += audioFreqData[i];
-        energy = Math.min(1, (sum / (bins * 255)) * 2.1);
-      } else if (isSynthSpeaking || (audioWelcome && !audioWelcome.paused)) {
-        speechSynthPhase += 0.24;
-        energy = 0.35 + Math.abs(Math.sin(speechSynthPhase)) * 0.55;
-      }
+    const welcomeVisible = welcomeOverlay && !welcomeOverlay.classList.contains('is-hidden');
+    const tourVisible = tourDock && !tourDock.hidden;
+    const reactionVisible = guideReaction && !guideReaction.hidden;
 
-      applyVoiceEnergy(energy);
-      voiceAnimRaf = requestAnimationFrame(tick);
-    };
-    voiceAnimRaf = requestAnimationFrame(tick);
+    if (!welcomeVisible && !tourVisible && !reactionVisible) {
+      rigRafId = null;
+      return;
+    }
+
+    // Raw audio amplitude from whichever voice channel is active
+    let rawEnergy = 0;
+    if (isWelcomePlaying) rawEnergy = Math.max(rawEnergy, readMediaEnergy(audioWelcome));
+    if (isTourAudioPlaying) rawEnergy = Math.max(rawEnergy, readMediaEnergy(audioTour));
+
+    // Smooth exponential filter for 60 FPS fluid lip-sync
+    const lerpSpeed = rawEnergy > smoothedEnergy ? 0.34 : 0.22;
+    smoothedEnergy += (rawEnergy - smoothedEnergy) * lerpSpeed;
+
+    // Smooth pointer parallax + arm target + nod decay
+    pointerX += (pointerTargetX - pointerX) * 0.12;
+    pointerY += (pointerTargetY - pointerY) * 0.12;
+    armCurrentDeg += (armTargetDeg - armCurrentDeg) * 0.12;
+    nodImpulse *= Math.pow(0.04, dt);
+
+    // Natural eye blink every ~3.4 - 5.2 seconds
+    if (now >= nextBlinkAt && blinkProgress === 0) {
+      blinkProgress = 0.001;
+    }
+    let blinkAmt = 0;
+    if (blinkProgress > 0) {
+      blinkProgress += dt / 0.17; // 170ms natural blink cycle
+      if (blinkProgress >= 1) {
+        blinkProgress = 0;
+        nextBlinkAt = now + 3200 + Math.random() * 2200;
+      } else {
+        blinkAmt = Math.sin(blinkProgress * Math.PI);
+      }
+    }
+
+    const t = now * 0.001;
+    const isSpeaking = smoothedEnergy > 0.04;
+    const breathY = reducedMotion ? 0 : Math.sin(t * 1.9) * 2.2 + nodImpulse * 4.5;
+    const speechBobY = (reducedMotion || !isSpeaking) ? 0 : Math.sin(t * 10.5) * smoothedEnergy * 1.4;
+    const bodyTilt = reducedMotion
+      ? 0
+      : Math.sin(t * 1.1) * 0.6 + (isSpeaking ? Math.sin(t * 4.2) * smoothedEnergy * 2.1 : 0) + (pointerX * 0.28);
+    const armWave = reducedMotion
+      ? armCurrentDeg
+      : armCurrentDeg + Math.sin(t * 2.1) * 2.6 + (isSpeaking ? Math.sin(t * 6.4) * (2.5 + smoothedEnergy * 9.5) : 0);
+
+    if (welcomeVisible) {
+      applyRigPose(welcomeRig, breathY + speechBobY, bodyTilt, armWave, smoothedEnergy, blinkAmt);
+      if (btnWelcomeVoice) btnWelcomeVoice.style.setProperty('--voice-energy', smoothedEnergy.toFixed(3));
+    }
+    if (tourVisible) {
+      applyRigPose(tourRig, breathY + speechBobY, bodyTilt, armWave, smoothedEnergy, blinkAmt);
+    }
+    if (reactionVisible && reactionRig) {
+      const rArm = reactionRig.querySelector('.mascot-arm');
+      if (rArm) rArm.style.transform = `rotate(${(Math.sin(t * 5) * 6).toFixed(2)}deg)`;
+      reactionRig.style.transform = `translate3d(0, ${(breathY * 0.6).toFixed(2)}px, 0)`;
+    }
+
+    rigRafId = requestAnimationFrame(rigLoop);
   }
 
-  function setVoiceUi(playing, customLabel) {
-    isVoicePlaying = Boolean(playing);
-    if (welcomeCharWrap) welcomeCharWrap.classList.toggle('is-speaking', isVoicePlaying);
+  function ensureRigRunning() {
+    if (!rigRafId) {
+      lastRigTime = performance.now();
+      rigRafId = requestAnimationFrame(rigLoop);
+    }
+  }
+
+  function setWelcomeVoiceUi(playing, customLabel) {
+    isWelcomePlaying = Boolean(playing);
     if (btnWelcomeVoice && welcomeVoiceLabel) {
-      btnWelcomeVoice.classList.toggle('is-speaking', isVoicePlaying);
+      btnWelcomeVoice.classList.toggle('is-speaking', isWelcomePlaying);
       if (customLabel) {
         welcomeVoiceLabel.textContent = customLabel;
       } else {
-        welcomeVoiceLabel.textContent = isVoicePlaying ? 'Hentikan Sambutan' : 'Putar Suara Sambutan';
+        welcomeVoiceLabel.textContent = isWelcomePlaying ? 'Hentikan Sambutan' : 'Putar Suara Sambutan';
       }
     }
-    if (isVoicePlaying) {
-      startVoiceReactiveLoop();
-    } else if (!isSynthSpeaking) {
-      stopVoiceReactiveLoop();
-    }
   }
 
-  function setTourSpeakUi(speaking) {
-    isSynthSpeaking = Boolean(speaking);
+  function setTourAudioUi(playing) {
+    isTourAudioPlaying = Boolean(playing);
     if (btnTourSpeak && tourSpeakLabel) {
-      btnTourSpeak.classList.toggle('is-speaking', isSynthSpeaking);
-      tourSpeakLabel.textContent = isSynthSpeaking ? 'Diam' : 'Suara';
-    }
-    if (isSynthSpeaking) {
-      startVoiceReactiveLoop();
-    } else if (!isVoicePlaying) {
-      stopVoiceReactiveLoop();
+      btnTourSpeak.classList.toggle('is-speaking', isTourAudioPlaying);
+      tourSpeakLabel.textContent = isTourAudioPlaying ? 'Diam' : 'Suara';
     }
   }
 
-  function stopWelcomeVoice() {
+  function stopAllGuideAudio() {
     if (audioWelcome) {
       audioWelcome.pause();
       audioWelcome.currentTime = 0;
     }
-    if ('speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch (_e) {}
+    if (audioTour) {
+      audioTour.pause();
+      audioTour.currentTime = 0;
     }
-    setVoiceUi(false);
-    setTourSpeakUi(false);
-  }
-
-  function speakText(text, onDone) {
-    if (!('speechSynthesis' in window)) {
-      if (onDone) onDone();
-      return;
-    }
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'id-ID';
-      utter.rate = 0.96;
-      utter.pitch = 1.06;
-      const voices = window.speechSynthesis.getVoices();
-      const idFemale = voices.find(v => /jv|id/i.test(v.lang) && /female|gadis|siti|damayanti|google/i.test(v.name))
-        || voices.find(v => /id/i.test(v.lang));
-      if (idFemale) utter.voice = idFemale;
-      utter.onstart = () => setTourSpeakUi(true);
-      utter.onboundary = () => { speechSynthPhase += 0.8; };
-      utter.onend = () => {
-        setTourSpeakUi(false);
-        if (onDone) onDone();
-      };
-      utter.onerror = () => {
-        setTourSpeakUi(false);
-        if (onDone) onDone();
-      };
-      window.speechSynthesis.speak(utter);
-    } catch (_e) {
-      setTourSpeakUi(false);
-      if (onDone) onDone();
-    }
+    setWelcomeVoiceUi(false);
+    setTourAudioUi(false);
   }
 
   function playWelcomeVoice(isUserGesture) {
     if (lastData && lastData.flame) return;
-    stopWelcomeVoice();
+    stopAllGuideAudio();
+    if (!audioWelcome) return;
 
+    if (isUserGesture) {
+      ensureAudioAnalyser(audioWelcome);
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    audioWelcome.currentTime = 0;
+    const p = audioWelcome.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        setWelcomeVoiceUi(true);
+        ensureRigRunning();
+      }).catch(() => {
+        setWelcomeVoiceUi(false, isUserGesture ? 'Gagal memutar suara' : 'Ketuk untuk Suara Sambutan');
+      });
+    }
+  }
+
+  function playTourStepAudio(audioUrl) {
+    if (!audioTour || !audioUrl) return;
     if (audioWelcome) {
-      if (isUserGesture) {
-        ensureAudioAnalyser();
-        if (audioCtx && audioCtx.state === 'suspended') {
-          audioCtx.resume().catch(() => {});
-        }
-      }
+      audioWelcome.pause();
       audioWelcome.currentTime = 0;
-      const p = audioWelcome.play();
-      if (p && typeof p.then === 'function') {
-        p.then(() => {
-          setVoiceUi(true);
-        }).catch(() => {
-          if (isUserGesture) {
-            speakText(WELCOME_SPEECH_TEXT, () => setVoiceUi(false));
-            setVoiceUi(true);
-          } else {
-            setVoiceUi(false, 'Ketuk untuk Suara Sambutan');
-          }
-        });
-      }
-    } else if (isUserGesture) {
-      speakText(WELCOME_SPEECH_TEXT, () => setVoiceUi(false));
-      setVoiceUi(true);
+      setWelcomeVoiceUi(false);
+    }
+    ensureAudioAnalyser(audioTour);
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+
+    audioTour.pause();
+    audioTour.src = audioUrl;
+    audioTour.currentTime = 0;
+    const p = audioTour.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        setTourAudioUi(true);
+        ensureRigRunning();
+      }).catch(() => {
+        setTourAudioUi(false);
+      });
     }
   }
 
   if (audioWelcome) {
-    audioWelcome.addEventListener('ended', () => setVoiceUi(false));
-    audioWelcome.addEventListener('error', () => setVoiceUi(false));
+    audioWelcome.addEventListener('ended', () => setWelcomeVoiceUi(false));
+    audioWelcome.addEventListener('error', () => setWelcomeVoiceUi(false));
+  }
+  if (audioTour) {
+    audioTour.addEventListener('ended', () => setTourAudioUi(false));
+    audioTour.addEventListener('error', () => setTourAudioUi(false));
   }
 
-  // Subtle mouse parallax tilt on Kirana Dewi (desktop pointer only)
+  // Smooth desktop pointer parallax
   if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
     document.addEventListener('pointermove', e => {
       const nx = (e.clientX / window.innerWidth) - 0.5;
       const ny = (e.clientY / window.innerHeight) - 0.5;
-      const mx = `${(nx * 8).toFixed(1)}px`;
-      const my = `${(ny * 5).toFixed(1)}px`;
-      const mtilt = `${(nx * 3).toFixed(2)}deg`;
-
-      if (welcomeOverlay && !welcomeOverlay.classList.contains('is-hidden') && welcomeCharWrap) {
-        welcomeCharWrap.style.setProperty('--mx', mx);
-        welcomeCharWrap.style.setProperty('--my', my);
-        welcomeCharWrap.style.setProperty('--mtilt', mtilt);
-      }
-      if (tourDock && !tourDock.hidden && tourAvatarWrap) {
-        tourAvatarWrap.style.setProperty('--mx', mx);
-        tourAvatarWrap.style.setProperty('--my', my);
-        tourAvatarWrap.style.setProperty('--mtilt', mtilt);
-      }
+      pointerTargetX = nx * 7;
+      pointerTargetY = ny * 4;
     }, { passive: true });
-  }
-
-  function nodTourAvatar() {
-    if (!tourAvatarWrap) return;
-    tourAvatarWrap.classList.remove('is-nodding');
-    void tourAvatarWrap.offsetWidth;
-    tourAvatarWrap.classList.add('is-nodding');
   }
 
   function hideGuideReaction() {
@@ -747,9 +817,10 @@
   }
 
   function triggerGuideReaction(message) {
+    nodImpulse = 1;
     if (tourDock && !tourDock.hidden) {
       if (tourText) tourText.textContent = message;
-      nodTourAvatar();
+      ensureRigRunning();
       return;
     }
     if (!guideReaction || !reactionText) return;
@@ -757,6 +828,7 @@
 
     reactionText.textContent = message;
     guideReaction.hidden = false;
+    ensureRigRunning();
     if (reactionTimer) clearTimeout(reactionTimer);
     reactionTimer = setTimeout(() => {
       hideGuideReaction();
@@ -765,6 +837,67 @@
 
   if (btnReactionClose) {
     btnReactionClose.addEventListener('click', hideGuideReaction);
+  }
+
+  function positionTourDock() {
+    if (!tourDock || tourDock.hidden) return;
+    const step = TOUR_STEPS[tourIndex];
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const dockW = tourDock.offsetWidth || Math.min(vw - 24, 440);
+    const dockH = tourDock.offsetHeight || 190;
+    const navClearance = 76;
+    const margin = 12;
+
+    let tx = (vw - dockW) / 2;
+    let ty = vh - dockH - navClearance;
+
+    if (step && step.target && step.target !== 'view-info') {
+      const el = $(step.target);
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        if (vw >= 900) {
+          // Desktop: glide right beside the spotlighted card
+          const onLeftColumn = rect.left + rect.width / 2 < vw / 2;
+          if (onLeftColumn) {
+            tx = Math.min(vw - dockW - margin, rect.right + 18);
+            // If card is wide, place near its bottom-right
+            if (tx + dockW > vw - margin || tx < rect.right - 20) {
+              tx = Math.min(vw - dockW - margin, rect.left + 20);
+              ty = Math.min(vh - dockH - navClearance, rect.bottom + 14);
+            } else {
+              ty = Math.max(84, Math.min(vh - dockH - navClearance, rect.top + (rect.height - dockH) / 2));
+            }
+          } else {
+            // Card is on the right column: place guide cleanly to the left of the card
+            const leftSpace = rect.left - dockW - 20;
+            if (leftSpace >= margin) {
+              tx = leftSpace;
+              ty = Math.max(84, Math.min(vh - dockH - navClearance, rect.top + (rect.height - dockH) / 2));
+            } else {
+              tx = Math.max(margin, Math.min(vw - dockW - margin, rect.left + (rect.width - dockW) / 2));
+              ty = Math.min(vh - dockH - navClearance, rect.bottom + 14);
+            }
+          }
+        } else {
+          // Mobile/tablet: glide cleanly below the spotlighted card, or above if near bottom nav
+          tx = Math.max(margin, Math.min(vw - dockW - margin, (vw - dockW) / 2));
+          const belowY = rect.bottom + 18;
+          const aboveY = rect.top - dockH - 14;
+          if (belowY + dockH <= vh - navClearance + 12) {
+            ty = belowY;
+          } else if (aboveY >= 72) {
+            ty = aboveY;
+          } else {
+            ty = vh - dockH - navClearance;
+          }
+        }
+      }
+    }
+
+    tx = Math.max(margin, Math.min(vw - dockW - margin, tx));
+    ty = Math.max(76, Math.min(vh - dockH - navClearance, ty));
+    tourDock.style.transform = `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, 0)`;
   }
 
   function clearSpotlight() {
@@ -794,11 +927,17 @@
         el.classList.add('tour-spotlight');
         activeSpotlightEl = el;
         document.body.classList.add('tour-has-spotlight');
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (window.innerWidth < 900) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
       }
     }
 
-    tourDock.setAttribute('data-pose', step.pose || 'welcome');
+    const pose = step.pose || 'welcome';
+    tourDock.setAttribute('data-pose', pose);
+    armTargetDeg = POSE_ARM_DEG[pose] || 0;
+    nodImpulse = 1;
+
     tourStepBadge.textContent = `${index + 1} / ${TOUR_STEPS.length}`;
     tourTitle.textContent = step.title;
     tourText.textContent = step.text;
@@ -807,24 +946,30 @@
     tourDock.hidden = false;
     document.body.classList.add('tour-active');
     hideGuideReaction();
-    nodTourAvatar();
+    ensureRigRunning();
 
-    if (isTourVoiceEnabled) {
-      speakText(`${step.title}. ${step.text}`);
+    requestAnimationFrame(positionTourDock);
+    setTimeout(positionTourDock, 260);
+
+    if (isTourVoiceEnabled && step.audio) {
+      playTourStepAudio(step.audio);
     }
   }
+
+  window.addEventListener('resize', positionTourDock, { passive: true });
+  window.addEventListener('scroll', positionTourDock, { passive: true });
 
   function startTour() {
     if (lastData && lastData.flame) return;
     hapticTap();
+    isTourVoiceEnabled = true;
     dismissWelcome(false);
     renderTourStep(0);
   }
 
   function endTour() {
     clearSpotlight();
-    stopWelcomeVoice();
-    isTourVoiceEnabled = false;
+    stopAllGuideAudio();
     if (tourDock) tourDock.hidden = true;
     document.body.classList.remove('tour-active');
     tourIndex = -1;
@@ -832,7 +977,11 @@
 
   function dismissWelcome(immediate) {
     if (!welcomeOverlay || welcomeOverlay.classList.contains('is-hidden')) return;
-    stopWelcomeVoice();
+    if (audioWelcome) {
+      audioWelcome.pause();
+      audioWelcome.currentTime = 0;
+    }
+    setWelcomeVoiceUi(false);
     if (welcomeHideTimer) {
       clearTimeout(welcomeHideTimer);
       welcomeHideTimer = null;
@@ -846,7 +995,7 @@
     welcomeHideTimer = setTimeout(() => {
       welcomeOverlay.classList.add('is-hidden');
       welcomeHideTimer = null;
-    }, 300);
+    }, 280);
   }
 
   function showWelcome() {
@@ -856,7 +1005,9 @@
       clearTimeout(welcomeHideTimer);
       welcomeHideTimer = null;
     }
+    armTargetDeg = POSE_ARM_DEG.welcome;
     welcomeOverlay.classList.remove('is-hidden', 'is-leaving');
+    ensureRigRunning();
     playWelcomeVoice(false);
   }
 
@@ -866,8 +1017,8 @@
     if (btnWelcomeVoice) {
       btnWelcomeVoice.addEventListener('click', () => {
         unlockAudio();
-        if (isVoicePlaying) {
-          stopWelcomeVoice();
+        if (isWelcomePlaying) {
+          stopAllGuideAudio();
         } else {
           playWelcomeVoice(true);
         }
@@ -916,13 +1067,13 @@
     if (btnTourSpeak) {
       btnTourSpeak.addEventListener('click', () => {
         hapticTap();
-        if (isSynthSpeaking) {
+        if (isTourAudioPlaying) {
           isTourVoiceEnabled = false;
-          stopWelcomeVoice();
+          stopAllGuideAudio();
         } else {
           isTourVoiceEnabled = true;
           const step = TOUR_STEPS[tourIndex];
-          if (step) speakText(`${step.title}. ${step.text}`);
+          if (step && step.audio) playTourStepAudio(step.audio);
         }
       });
     }
@@ -988,6 +1139,5 @@
     });
   }
 
-  // Start Polling
   pollStatus();
 })();

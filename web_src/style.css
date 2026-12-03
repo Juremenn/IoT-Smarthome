@@ -1,16 +1,16 @@
 /* ==========================================================================
    RUMAH JOGLO - SMART HOME CONTROLLER
-   Direction: Clean iOS-Minimalist Light + Floating Pop-Out Guide
+   Direction: Warm Stone Minimalist + Rigged Pop-Out Interactive Guide
    Dials: ENERGY 2 / RHYTHM 2 / MOTION 2
    ========================================================================== */
 
 :root {
-  --bg-canvas: #F8F9FA;
+  --bg-canvas: #F6F4F0;
   --bg-card: #FFFFFF;
-  --bg-muted: #F3F4F6;
-  --border-card: rgba(0, 0, 0, 0.06);
-  --border-control: #D1D5DB;
-  --border-control-hover: #9CA3AF;
+  --bg-muted: #F3F2EE;
+  --border-card: rgba(28, 25, 23, 0.08);
+  --border-control: #D6D3CD;
+  --border-control-hover: #A8A29E;
 
   --ink-primary: #111827;
   --ink-secondary: #6B7280;
@@ -32,9 +32,9 @@
   --radius-card: 16px;
   --radius-control: 12px;
   --radius-icon: 12px;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03), 0 6px 18px rgba(17, 24, 39, 0.04);
+  --shadow-card: 0 2px 6px rgba(17, 24, 39, 0.04), 0 10px 24px rgba(17, 24, 39, 0.04);
   --ease: 0.18s ease;
-  --spring: cubic-bezier(0.22, 1.24, 0.36, 1);
+  --spring: cubic-bezier(0.22, 1.18, 0.36, 1);
 }
 
 *, *::before, *::after {
@@ -51,6 +51,7 @@ html {
 body {
   min-height: 100dvh;
   background-color: var(--bg-canvas);
+  background-image: radial-gradient(ellipse 80% 42% at 50% -6%, rgba(168, 74, 40, 0.075) 0%, transparent 72%);
   color: var(--ink-primary);
   font-family: var(--font-sans);
   font-size: 0.9375rem;
@@ -61,6 +62,23 @@ body {
 
 body.tour-active .app-shell {
   padding-bottom: calc(250px + env(safe-area-inset-bottom));
+}
+
+.bg-joglo-mark {
+  position: fixed;
+  right: 20px;
+  bottom: 68px;
+  width: min(38vw, 240px);
+  color: #78553E;
+  opacity: 0.055;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.bg-joglo-mark svg {
+  width: 100%;
+  height: auto;
+  display: block;
 }
 
 /* Base Interactive Affordances */
@@ -254,7 +272,7 @@ button:disabled,
   border-radius: var(--radius-card);
   padding: 16px;
   box-shadow: var(--shadow-card);
-  transition: opacity 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+  transition: opacity 0.28s ease, box-shadow 0.28s ease;
 }
 
 body.tour-has-spotlight .card:not(.tour-spotlight) {
@@ -400,7 +418,7 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background-color: #E5E7EB;
+  background-color: #E5E3DD;
   border-color: var(--border-control-hover);
 }
 
@@ -414,7 +432,7 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 
 .card-flame {
   padding: 14px 16px;
-  transition: background-color var(--ease), border-color var(--ease), opacity 0.25s ease;
+  transition: background-color var(--ease), border-color var(--ease), opacity 0.28s ease;
 }
 
 .card-flame.is-danger {
@@ -480,7 +498,7 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 }
 
 .btn-logic:hover:not(:disabled) {
-  background-color: #E5E7EB;
+  background-color: #E5E3DD;
   border-color: var(--border-control-hover);
 }
 
@@ -746,6 +764,81 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 }
 
 /* ==========================================================================
+   2D RIGGED MASCOT (Mouth Lip-Sync, Blink, Articulated Arm, Smooth 60 FPS)
+   ========================================================================== */
+
+.mascot-rig {
+  position: relative;
+  aspect-ratio: 213 / 348;
+  user-select: none;
+  pointer-events: none;
+  transform-origin: bottom center;
+  will-change: transform;
+}
+
+.mascot-rig-lg {
+  height: 198px;
+  width: auto;
+}
+
+.mascot-rig-sm {
+  height: 158px;
+  width: auto;
+}
+
+.mascot-rig-xs {
+  height: 84px;
+  width: auto;
+}
+
+.mascot-body,
+.mascot-arm,
+.mascot-face-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.mascot-body {
+  z-index: 2;
+  filter: drop-shadow(0 14px 20px rgba(17, 24, 39, 0.16));
+}
+
+.mascot-arm {
+  z-index: 1;
+  transform-origin: 31.9% 53.4%;
+  will-change: transform;
+  filter: drop-shadow(0 10px 14px rgba(17, 24, 39, 0.12));
+}
+
+.mascot-face-svg {
+  z-index: 3;
+  overflow: visible;
+}
+
+.rig-mouth-patch {
+  opacity: 0;
+}
+
+.rig-mouth-cavity,
+.rig-mouth-teeth,
+.rig-mouth-lip {
+  opacity: 0;
+}
+
+.rig-eyelid {
+  transform-box: fill-box;
+  transform-origin: center top;
+  transform: scaleY(0);
+}
+
+.rig-lash {
+  opacity: 0;
+}
+
+/* ==========================================================================
    HEADER ACTION & POP-OUT WELCOME GUIDE
    ========================================================================== */
 
@@ -787,12 +880,12 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 84px 18px 24px;
+  padding: 86px 18px 24px;
   overflow-y: auto;
   background-color: rgba(17, 24, 39, 0.42);
   opacity: 1;
   visibility: visible;
-  transition: opacity 0.3s ease, visibility 0.3s ease;
+  transition: opacity 0.28s ease, visibility 0.28s ease;
 }
 
 .welcome-overlay.is-leaving {
@@ -815,7 +908,7 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   border-radius: 24px;
   background-color: var(--bg-card);
   border: 1px solid var(--border-card);
-  box-shadow: 0 24px 60px rgba(17, 24, 39, 0.16);
+  box-shadow: 0 24px 60px rgba(17, 24, 39, 0.18);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -838,7 +931,6 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   font-size: 1.35rem;
   line-height: 1;
   color: var(--ink-secondary);
-  background-color: transparent;
   transition: background-color var(--ease), color var(--ease);
 }
 
@@ -850,34 +942,12 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 .welcome-character-popout {
   position: relative;
   z-index: 3;
-  margin-top: -76px;
+  margin-top: -78px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   width: 100%;
   pointer-events: none;
-  --mx: 0px;
-  --my: 0px;
-  --mtilt: 0deg;
-  --voice-energy: 0;
-  transform: translate3d(var(--mx), var(--my), 0) rotate(var(--mtilt));
-  transition: transform 0.15s ease-out;
-}
-
-.welcome-char-img {
-  height: 196px;
-  width: auto;
-  object-fit: contain;
-  user-select: none;
-  filter: drop-shadow(0 16px 22px rgba(17, 24, 39, 0.16));
-  transform-origin: bottom center;
-  transform: scale(calc(1 + var(--voice-energy) * 0.045)) translateY(calc(var(--voice-energy) * -4px));
-  animation: charEnter 0.52s var(--spring) 0.06s both;
-  transition: transform 0.08s linear;
-}
-
-.welcome-character-popout.is-speaking .welcome-char-img {
-  animation: none;
 }
 
 .welcome-copy {
@@ -926,7 +996,7 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 }
 
 .btn-voice-pill:hover {
-  background-color: #E5E7EB;
+  background-color: #E5E3DD;
   border-color: var(--border-control-hover);
 }
 
@@ -963,7 +1033,6 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   border-radius: 2px;
   background-color: currentColor;
   height: calc(4px + var(--voice-energy) * 10px);
-  transition: height 0.06s linear;
 }
 
 .voice-bars span:nth-child(2) {
@@ -992,29 +1061,25 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 }
 
 /* ==========================================================================
-   FLOATING INTERACTIVE POP-OUT TOUR COMPANION
+   FLOATING TARGET-TRACKING POP-OUT TOUR COMPANION
    ========================================================================== */
 
 .tour-spotlight {
   position: relative;
   z-index: 45;
   opacity: 1 !important;
-  box-shadow: 0 0 0 2px var(--accent), 0 12px 32px rgba(17, 24, 39, 0.12) !important;
+  box-shadow: 0 0 0 2px var(--accent), 0 14px 36px rgba(17, 24, 39, 0.12) !important;
 }
 
 .tour-dock {
   position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: calc(68px + env(safe-area-inset-bottom));
+  top: 0;
+  left: 0;
   z-index: 60;
-  display: flex;
-  justify-content: center;
+  width: min(calc(100vw - 24px), 440px);
   pointer-events: none;
-  --dock-shift-x: 0px;
-  transform: translate3d(var(--dock-shift-x), 0, 0);
-  transition: transform 0.45s var(--spring);
-  animation: tourDockIn 0.36s var(--spring) both;
+  will-change: transform;
+  transition: transform 0.55s var(--spring), opacity 0.25s ease;
 }
 
 .tour-dock[hidden] {
@@ -1026,7 +1091,6 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   position: relative;
   overflow: visible;
   width: 100%;
-  max-width: 520px;
   display: flex;
   align-items: flex-end;
   gap: 12px;
@@ -1035,8 +1099,8 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   background-color: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 18px 46px rgba(17, 24, 39, 0.14);
+  border: 1px solid rgba(17, 24, 39, 0.08);
+  box-shadow: 0 18px 46px rgba(17, 24, 39, 0.16);
 }
 
 .tour-avatar-popout {
@@ -1052,52 +1116,6 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   justify-content: center;
   overflow: visible;
   pointer-events: none;
-  --pose-tilt: 0deg;
-  --pose-x: 0px;
-  --pose-y: 0px;
-  --mx: 0px;
-  --my: 0px;
-  --mtilt: 0deg;
-  --voice-energy: 0;
-  transform: translate3d(calc(var(--pose-x) + var(--mx)), calc(var(--pose-y) + var(--my)), 0) rotate(calc(var(--pose-tilt) + var(--mtilt)));
-  transition: transform 0.42s var(--spring);
-}
-
-.tour-dock[data-pose="point-door"] .tour-avatar-popout {
-  --pose-tilt: -3deg;
-  --pose-x: 4px;
-  --pose-y: -3px;
-}
-
-.tour-dock[data-pose="alert"] .tour-avatar-popout {
-  --pose-tilt: 2.5deg;
-  --pose-y: -4px;
-}
-
-.tour-dock[data-pose="point-sensor"] .tour-avatar-popout {
-  --pose-tilt: 3deg;
-  --pose-x: 2px;
-  --pose-y: -2px;
-}
-
-.tour-dock[data-pose="nod"] .tour-avatar-popout {
-  --pose-tilt: -1.5deg;
-  --pose-y: 2px;
-}
-
-.tour-avatar {
-  height: 158px;
-  width: auto;
-  object-fit: contain;
-  user-select: none;
-  filter: drop-shadow(0 14px 20px rgba(17, 24, 39, 0.18));
-  transform-origin: bottom center;
-  transform: scale(calc(1 + var(--voice-energy) * 0.05)) translateY(calc(var(--voice-energy) * -4px));
-  transition: transform 0.08s linear;
-}
-
-.tour-avatar-popout.is-nodding .tour-avatar {
-  animation: charNod 0.38s var(--spring);
 }
 
 .tour-body {
@@ -1124,7 +1142,7 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 .tour-meta-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .tour-speak-btn {
@@ -1148,7 +1166,7 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 }
 
 .tour-speak-btn:hover {
-  background-color: #E5E7EB;
+  background-color: #E5E3DD;
 }
 
 .tour-speak-btn.is-speaking {
@@ -1246,7 +1264,7 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   border-radius: 18px;
   background-color: var(--bg-card);
   border: 1px solid var(--border-card);
-  box-shadow: 0 12px 32px rgba(17, 24, 39, 0.12);
+  box-shadow: 0 12px 32px rgba(17, 24, 39, 0.14);
 }
 
 .reaction-avatar-popout {
@@ -1261,14 +1279,6 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   justify-content: center;
   overflow: visible;
   pointer-events: none;
-}
-
-.reaction-avatar {
-  height: 82px;
-  width: auto;
-  object-fit: contain;
-  filter: drop-shadow(0 8px 14px rgba(17, 24, 39, 0.16));
-  animation: charNod 0.36s var(--spring);
 }
 
 .reaction-copy {
@@ -1328,18 +1338,12 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
     margin-top: -58px;
   }
 
-  .welcome-char-img {
-    height: 156px;
+  .mascot-rig-lg {
+    height: 158px;
   }
 
   .welcome-subtitle {
     font-size: 0.8125rem;
-  }
-
-  .tour-dock {
-    left: 8px;
-    right: 8px;
-    bottom: calc(64px + env(safe-area-inset-bottom));
   }
 
   .tour-card {
@@ -1356,7 +1360,7 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
     margin-left: -8px;
   }
 
-  .tour-avatar {
+  .mascot-rig-sm {
     height: 128px;
   }
 }
@@ -1395,7 +1399,7 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
     margin-left: -16px;
   }
 
-  .tour-avatar {
+  .mascot-rig-sm {
     height: 176px;
   }
 }
@@ -1422,15 +1426,6 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   .metric-num {
     font-size: 2.375rem;
   }
-
-  .tour-dock[data-pose="point-door"] {
-    --dock-shift-x: -96px;
-  }
-
-  .tour-dock[data-pose="alert"],
-  .tour-dock[data-pose="point-sensor"] {
-    --dock-shift-x: 96px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1448,29 +1443,6 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes charEnter {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes charNod {
-  0% {
-    transform: translateY(0) scale(1);
-  }
-  40% {
-    transform: translateY(4px) scale(1.03);
-  }
-  100% {
     transform: translateY(0) scale(1);
   }
 }

@@ -177,7 +177,7 @@ class MockServerHandler(BaseHTTPRequestHandler):
             self.wfile.write(content.encode("utf-8"))
             return
 
-        elif path in ("/alarm.mp3", "/welcome.mp3"):
+        elif path in ("/alarm.mp3", "/welcome.mp3", "/tour-1.mp3", "/tour-2.mp3", "/tour-3.mp3", "/tour-4.mp3", "/tour-5.mp3", "/tour-6.mp3"):
             mp3_file = WEB_SRC_DIR / path.lstrip("/")
             if mp3_file.exists():
                 data = mp3_file.read_bytes()
@@ -191,7 +191,7 @@ class MockServerHandler(BaseHTTPRequestHandler):
             self.wfile.write(data)
             return
 
-        elif path in ("/joglo.png", "/guide-female.png", "/guide-male.png"):
+        elif path in ("/joglo.png", "/guide-female.png", "/guide-male.png", "/guide-body.png", "/guide-arm.png"):
             img_file = WEB_SRC_DIR / path.lstrip("/")
             if img_file.exists():
                 data = img_file.read_bytes()
