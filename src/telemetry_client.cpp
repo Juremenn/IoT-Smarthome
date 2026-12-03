@@ -1,0 +1,121 @@
+#include "telemetry_client.h"
+
+#include <HTTPClient.h>
+#include <WiFi.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "app_network.h"
+#include "automation.h"
+#include "config.h"
+#include "door.h"
+#include "oled.h"
+#include "sensors.h"
+#include "terminal_ui.h"
+
+namespace {
+portMUX_TYPE cmdMux = portMUX_INITIALIZER_UNLOCKED;
+char pendingCmd[24] = "";
+
+void queueServerCommand(const String &body) {
+  int idx = body.indexOf("\"cmd\":\"");
+  if (idx < 0) return;
+  int start = idx + 7;
+  int end = body.indexOf('"', start);
+  if (end <= start) return;
+
+  String cmd = body.substring(start, end);
+  if (cmd.length() == 0 || cmd.length() >= sizeof(pendingCmd)) return;
+
+  portENTER_CRITICAL(&cmdMux);
+  snprintf(pendingCmd, sizeof(pendingCmd), "%s", cmd.c_str());
+  portEXIT_CRITICAL(&cmdMux);
+}
+
+void telemetryTaskFn(void * /*param*/) {
+  char payload[448];
+  bool lastSendOk = false;
+
+  for (;;) {
+    if (!networkIsAccessPoint() && WiFi.status() == WL_CONNECTED && cfg::TELEMETRY_URL[0] != '\0') {
+      bool oled = oledIsActive();
+      char oledAddr[8];
+      if (oled) {
+        snprintf(oledAddr, sizeof(oledAddr), "0x%02X", oledAddress());
+      } else {
+        snprintf(oledAddr, sizeof(oledAddr), "none");
+      }
+
+      snprintf(
+          payload, sizeof(payload),
+          "{\"flame\":%s,\"flameRaw\":%d,\"flameActiveHigh\":%s,"
+          "\"door\":\"%s\",\"doorTriggerMode\":%d,"
+          "\"oled\":%s,\"oledAddress\":\"%s\","
+          "\"trigPin\":%d,\"echoPin\":%d,\"distance\":%d,\"maxDistance\":%d,"
+          "\"temp\":%.1f,\"humidity\":%.1f,\"tempValid\":%s,\"dhtStatus\":\"%s\","
+          "\"dhtCalibrated\":%s,\"tempOffset\":%.1f,\"humOffset\":%.1f,"
+          "\"rawEcho\":%ld,\"ip\":\"%s\",\"uptime\":%lu}",
+          flameDetected() ? "true" : "false", flameRaw(), flameActiveHigh() ? "true" : "false",
+          doorStatusText(), triggerMode(),
+          oled ? "true" : "false", oledAddr,
+          ultrasonicTrigPin(), ultrasonicEchoPin(), ultrasonicDistance(), cfg::MAX_DISTANCE_CM,
+          dhtTemperature(), dhtHumidity(), dhtIsValid() ? "true" : "false", dhtStatusMessage(),
+          dhtIsCalibrated() ? "true" : "false", dhtTempOffset(), dhtHumOffset(),
+          ultrasonicLastEcho(), networkIp().c_str(), millis() / 1000UL);
+
+      HTTPClient http;
+      http.setConnectTimeout(cfg::TELEMETRY_TIMEOUT_MS);
+      http.setTimeout(cfg::TELEMETRY_TIMEOUT_MS);
+      if (http.begin(cfg::TELEMETRY_URL)) {
+        http.addHeader("Content-Type", "application/json");
+        int code = http.POST(reinterpret_cast<uint8_t *>(payload), strlen(payload));
+        bool ok = (code >= 200 && code < 300);
+        if (ok) {
+          queueServerCommand(http.getString());
+        }
+        if (ok != lastSendOk) {
+          lastSendOk = ok;
+          terminalLog("Telemetri server %s (HTTP %d)", ok ? "terhubung" : "gagal", code);
+        }
+        http.end();
+      }
+    }
+
+    vTaskDelay(pdMS_TO_TICKS(cfg::TELEMETRY_INTERVAL_MS));
+  }
+}
+}  // namespace
+
+void telemetryBegin() {
+  if (cfg::TELEMETRY_URL[0] == '\0') return;
+  xTaskCreatePinnedToCore(telemetryTaskFn, "telemetryTask", 4096, nullptr, 1, nullptr, 0);
+}
+
+void telemetryHandle() {
+  char cmd[24] = "";
+  portENTER_CRITICAL(&cmdMux);
+  if (pendingCmd[0] != '\0') {
+    snprintf(cmd, sizeof(cmd), "%s", pendingCmd);
+    pendingCmd[0] = '\0';
+  }
+  portEXIT_CRITICAL(&cmdMux);
+
+  if (cmd[0] == '\0') return;
+
+  terminalLog("Perintah server: %s", cmd);
+  if (strcmp(cmd, "auto") == 0) {
+    doorStartCycle();
+  } else if (strcmp(cmd, "open") == 0) {
+    doorOpenManual();
+  } else if (strcmp(cmd, "close") == 0) {
+    doorCloseManual();
+  } else if (strcmp(cmd, "toggle_flame") == 0) {
+    flameToggleLogic();
+  } else if (strcmp(cmd, "mode_0") == 0) {
+    setTriggerMode(MODE_MANUAL);
+  } else if (strcmp(cmd, "mode_3") == 0) {
+    setTriggerMode(MODE_ULTRASONIC);
+  }
+}

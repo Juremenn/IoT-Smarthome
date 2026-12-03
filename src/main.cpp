@@ -14,6 +14,7 @@
 #include "door.h"
 #include "oled.h"
 #include "sensors.h"
+#include "telemetry_client.h"
 #include "terminal_ui.h"
 #include "web_server.h"
 
@@ -42,6 +43,7 @@ void setup() {
   oledShowBoot("Memulai Sistem...");
   networkBegin();
   webBegin();
+  telemetryBegin();
   oledShowSplash();
 }
 
@@ -49,6 +51,7 @@ void loop() {
   unsigned long now = millis();
 
   networkMaintain(now);
+  telemetryHandle();
   webHandle();
   automationUpdate(now);
   doorUpdate(now);

@@ -171,11 +171,13 @@ void renderHeader(FrameWriter &w, unsigned long now) {
   const char *ip = networkIp().c_str();
   w.appendf("%sESP32 | %shttp://%s%s", ANSI_GRAY, ANSI_CYAN, ip, ANSI_RESET);
 
-  int apLen = 3 + (int)strlen(cfg::AP_SSID);  // "AP " + SSID
-  int apCol = TUI_WIDTH - apLen + 1;
+  const char *modeLabel = networkIsAccessPoint() ? "AP" : "STA";
+  const char *ssidLabel = networkIsAccessPoint() ? cfg::AP_SSID : cfg::WIFI_SSID;
+  int netLen = (int)strlen(modeLabel) + 1 + (int)strlen(ssidLabel);
+  int apCol = TUI_WIDTH - netLen + 1;
   if (apCol < 42) apCol = 42;
   w.moveToCol(apCol);
-  w.appendf("%sAP %s%s%s", ANSI_GRAY, ANSI_WHITE, cfg::AP_SSID, ANSI_RESET);
+  w.appendf("%s%s %s%s%s", ANSI_GRAY, modeLabel, ANSI_WHITE, ssidLabel, ANSI_RESET);
   w.endLine();
 
   appendRule(w, '=');
