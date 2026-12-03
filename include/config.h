@@ -10,9 +10,9 @@ constexpr unsigned long WIFI_RECONNECT_MS = 10000;
 constexpr const char *AP_SSID = "RumahJoglo-SmartHome";
 
 // Server Telemetri Eksternal (kosongkan "" untuk menonaktifkan)
-constexpr const char *TELEMETRY_URL = "http://32.236.238.28/telemetry.php";
-constexpr unsigned long TELEMETRY_INTERVAL_MS = 1000;
-constexpr int TELEMETRY_TIMEOUT_MS = 2500;
+constexpr const char *TELEMETRY_URL = "http://32.236.238.28/telemetry.php?wait=1";
+constexpr unsigned long TELEMETRY_INTERVAL_MS = 50;
+constexpr int TELEMETRY_TIMEOUT_MS = 3500;
 
 // Pin (100% sesuai Flowchart_iot_final)
 constexpr int PIN_SERVO = 13;        // Servo pintu utama D13

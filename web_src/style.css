@@ -178,6 +178,56 @@ button:disabled,
   color: var(--ink-primary);
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.conn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px solid var(--border-card);
+  background-color: var(--bg-card);
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.conn-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--border-control);
+  flex-shrink: 0;
+}
+
+.conn-pill.is-connected {
+  background-color: var(--safe-tint);
+  border-color: #86EFAC;
+  color: var(--safe);
+}
+
+.conn-pill.is-connected .conn-dot {
+  background-color: #16A34A;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
+}
+
+.conn-pill.is-disconnected {
+  background-color: var(--danger-tint);
+  border-color: #FCA5A5;
+  color: var(--danger);
+}
+
+.conn-pill.is-disconnected .conn-dot {
+  background-color: var(--danger-border);
+}
+
 /* Connection / Loading / Error Banner (R-27) */
 .conn-banner {
   display: flex;

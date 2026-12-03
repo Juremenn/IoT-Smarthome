@@ -16,6 +16,8 @@
   let pollTimer = null;
   let pollController = null;
   let stateVersion = 0;
+  let doorHoldUntil = 0;
+  let expectedDoorMode = null;
   let isAudioUnlocked = false;
 
   const $ = id => document.getElementById(id);
@@ -56,6 +58,16 @@
     }
   }
 
+  function updateConnectionPill(state, text, titleText) {
+    const pill = $('connPill');
+    const label = $('connPillText');
+    if (!pill || !label) return;
+    pill.classList.remove('is-checking', 'is-connected', 'is-disconnected');
+    pill.classList.add(state);
+    label.textContent = text;
+    if (titleText) pill.title = titleText;
+  }
+
   function showConnectionBanner(message, isError) {
     const banner = $('connBanner');
     const msg = $('connMessage');
@@ -89,6 +101,23 @@
     }
   }
 
+  function applyConnectivityState(data) {
+    const hasServerFlag = typeof data.espConnected === 'boolean';
+    const connected = hasServerFlag ? data.espConnected : true;
+    if (connected) {
+      const ipInfo = data.ip ? `Terhubung (${data.ip})` : 'ESP32 Terhubung';
+      updateConnectionPill('is-connected', 'Terhubung', ipInfo);
+      hideConnectionBanner();
+    } else {
+      const seen = typeof data.lastSeenSec === 'number'
+        ? `Terakhir aktif ${data.lastSeenSec} dtk lalu`
+        : 'Belum ada data dari ESP32';
+      updateConnectionPill('is-disconnected', 'Terputus', seen);
+      showConnectionBanner(`ESP32 tidak terhubung ke server (${seen}).`, true);
+    }
+    return connected;
+  }
+
   async function pollStatus() {
     pollTimer = null;
     const myVersion = stateVersion;
@@ -97,13 +126,16 @@
     try {
       const data = await fetchJson('/api/status', ctrl);
       if (myVersion === stateVersion) {
-        hideConnectionBanner();
-        renderDashboard(data);
+        applyConnectivityState(data);
+        if (typeof data.door === 'string') {
+          renderDashboard(data);
+        }
       }
     } catch (err) {
       if (err && err.name === 'AbortError') return;
       if (myVersion === stateVersion) {
-        showConnectionBanner('Koneksi ESP32 terputus. Periksa Wi-Fi perangkat.', true);
+        updateConnectionPill('is-disconnected', 'Terputus', 'Server tidak merespons');
+        showConnectionBanner('Koneksi ke server/ESP32 terputus.', true);
       }
     } finally {
       if (pollController === ctrl) pollController = null;
@@ -162,8 +194,13 @@
     lastData = d;
     const isEvacuation = Boolean(d.flame);
 
-    // 1. Pintu
-    applyDoorVisual(d.door, isEvacuation);
+    // 1. Pintu (tahan UI optimistik sebentar agar data lama sebelum ESP32 eksekusi tidak membuat tombol mental balik)
+    const now = Date.now();
+    if (isEvacuation || !expectedDoorMode || d.door === expectedDoorMode || now >= doorHoldUntil) {
+      expectedDoorMode = null;
+      doorHoldUntil = 0;
+      applyDoorVisual(d.door, isEvacuation);
+    }
 
     // 2. Sensor Api
     const cardFlame = $('cardFlame');
@@ -267,11 +304,14 @@
     try {
       const d = await fetchJson(path);
       if (myVersion === stateVersion) {
-        hideConnectionBanner();
-        renderDashboard(d);
+        applyConnectivityState(d);
+        if (typeof d.door === 'string') {
+          renderDashboard(d);
+        }
       }
     } catch (_err) {
       if (myVersion === stateVersion) {
+        updateConnectionPill('is-disconnected', 'Terputus', 'Gagal mengirim perintah');
         showConnectionBanner(errorMessage, true);
       }
     } finally {
@@ -285,6 +325,8 @@
   $('btnDoorAuto').addEventListener('click', () => {
     if (lastData && lastData.flame) return;
     hapticTap();
+    expectedDoorMode = 'AUTO_CYCLE';
+    doorHoldUntil = Date.now() + 2000;
     sendCommand(
       '/api/door?action=auto',
       () => applyDoorVisual('AUTO_CYCLE', false),
@@ -295,6 +337,8 @@
   $('btnDoorOpen').addEventListener('click', () => {
     if (lastData && lastData.flame) return;
     hapticTap();
+    expectedDoorMode = 'TERBUKA';
+    doorHoldUntil = Date.now() + 2000;
     sendCommand(
       '/api/door?action=open',
       () => applyDoorVisual('TERBUKA', false),
@@ -305,6 +349,8 @@
   $('btnDoorClose').addEventListener('click', () => {
     if (lastData && lastData.flame) return;
     hapticTap();
+    expectedDoorMode = 'TERTUTUP';
+    doorHoldUntil = Date.now() + 2000;
     sendCommand(
       '/api/door?action=close',
       () => applyDoorVisual('TERTUTUP', false),

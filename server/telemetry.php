@@ -4,16 +4,32 @@ header("Content-Type: application/json");
 $tFile = "/tmp/telemetry.json";
 $cFile = "/tmp/cmd.txt";
 
+function popCommand($cFile) {
+    if (!file_exists($cFile)) {
+        return "";
+    }
+    $cmd = trim((string)@file_get_contents($cFile));
+    @unlink($cFile);
+    return $cmd;
+}
+
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $raw = file_get_contents("php://input");
-    if ($raw) {
-        file_put_contents($tFile, $raw);
+    if ($raw !== false && $raw !== "") {
+        $tmp = $tFile . ".tmp";
+        if (file_put_contents($tmp, $raw) !== false) {
+            @rename($tmp, $tFile);
+        }
     }
 
-    $cmd = "";
-    if (file_exists($cFile)) {
-        $cmd = trim(file_get_contents($cFile));
-        @unlink($cFile);
+    $cmd = popCommand($cFile);
+    if ($cmd === "" && isset($_GET["wait"])) {
+        $deadline = microtime(true) + 1.2;
+        while ($cmd === "" && microtime(true) < $deadline) {
+            usleep(40000);
+            clearstatcache(true, $cFile);
+            $cmd = popCommand($cFile);
+        }
     }
 
     echo $cmd !== ""

@@ -6,3 +6,6 @@ void telemetryBegin();
 
 // Eksekusi perintah dari server di Core 1 (thread-safe dengan servo & sensor).
 void telemetryHandle();
+
+// Bangunkan task telemetri segera saat ada perubahan status penting di Core 1.
+void telemetryNotify();

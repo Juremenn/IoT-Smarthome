@@ -18,6 +18,7 @@
 namespace {
 portMUX_TYPE cmdMux = portMUX_INITIALIZER_UNLOCKED;
 char pendingCmd[24] = "";
+TaskHandle_t telemetryTaskHandle = nullptr;
 
 void queueServerCommand(const String &body) {
   int idx = body.indexOf("\"cmd\":\"");
@@ -37,8 +38,14 @@ void queueServerCommand(const String &body) {
 void telemetryTaskFn(void * /*param*/) {
   char payload[448];
   bool lastSendOk = false;
+  WiFiClient client;
+  HTTPClient http;
+  http.setReuse(true);
+  http.setConnectTimeout(cfg::TELEMETRY_TIMEOUT_MS);
+  http.setTimeout(cfg::TELEMETRY_TIMEOUT_MS);
 
   for (;;) {
+    bool didImmediate = false;
     if (!networkIsAccessPoint() && WiFi.status() == WL_CONNECTED && cfg::TELEMETRY_URL[0] != '\0') {
       bool oled = oledIsActive();
       char oledAddr[8];
@@ -65,15 +72,16 @@ void telemetryTaskFn(void * /*param*/) {
           dhtIsCalibrated() ? "true" : "false", dhtTempOffset(), dhtHumOffset(),
           ultrasonicLastEcho(), networkIp().c_str(), millis() / 1000UL);
 
-      HTTPClient http;
-      http.setConnectTimeout(cfg::TELEMETRY_TIMEOUT_MS);
-      http.setTimeout(cfg::TELEMETRY_TIMEOUT_MS);
-      if (http.begin(cfg::TELEMETRY_URL)) {
+      if (http.begin(client, cfg::TELEMETRY_URL)) {
         http.addHeader("Content-Type", "application/json");
         int code = http.POST(reinterpret_cast<uint8_t *>(payload), strlen(payload));
         bool ok = (code >= 200 && code < 300);
         if (ok) {
-          queueServerCommand(http.getString());
+          const String &resp = http.getString();
+          queueServerCommand(resp);
+          if (resp.indexOf("\"cmd\":\"") >= 0) {
+            didImmediate = true;
+          }
         }
         if (ok != lastSendOk) {
           lastSendOk = ok;
@@ -83,14 +91,22 @@ void telemetryTaskFn(void * /*param*/) {
       }
     }
 
-    vTaskDelay(pdMS_TO_TICKS(cfg::TELEMETRY_INTERVAL_MS));
+    // Jika baru menerima perintah, tunggu sebentar (30 ms) agar Core 1 mengeksekusinya
+    // lalu langsung kirim balik status terbaru tanpa jeda.
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(didImmediate ? 30 : cfg::TELEMETRY_INTERVAL_MS));
   }
 }
 }  // namespace
 
 void telemetryBegin() {
   if (cfg::TELEMETRY_URL[0] == '\0') return;
-  xTaskCreatePinnedToCore(telemetryTaskFn, "telemetryTask", 4096, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(telemetryTaskFn, "telemetryTask", 4096, nullptr, 1, &telemetryTaskHandle, 0);
+}
+
+void telemetryNotify() {
+  if (telemetryTaskHandle != nullptr) {
+    xTaskNotifyGive(telemetryTaskHandle);
+  }
 }
 
 void telemetryHandle() {
@@ -118,4 +134,5 @@ void telemetryHandle() {
   } else if (strcmp(cmd, "mode_3") == 0) {
     setTriggerMode(MODE_ULTRASONIC);
   }
+  telemetryNotify();
 }
