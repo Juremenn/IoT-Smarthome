@@ -59,14 +59,34 @@
     }
   }
 
-  function updateConnectionPill(state, text, titleText) {
+  function updateConnectionPill(state, text, titleText, rawIp) {
     const pill = $('connPill');
     const label = $('connPillText');
-    if (!pill || !label) return;
-    pill.classList.remove('is-checking', 'is-connected', 'is-disconnected');
-    pill.classList.add(state);
-    label.textContent = text;
-    if (titleText) pill.title = titleText;
+    const hostChip = $('connHostChip');
+    const simBadge = $('simBadge');
+
+    if (pill && label) {
+      pill.classList.remove('is-checking', 'is-connected', 'is-disconnected');
+      pill.classList.add(state);
+      label.textContent = text;
+      if (titleText) pill.title = titleText;
+    }
+
+    const raw = typeof rawIp === 'string' ? rawIp.trim() : '';
+    const isSim = /\(sim\)/i.test(raw);
+    const cleanHost = raw.replace(/\s*\(sim\)\s*/gi, '').trim();
+
+    if (simBadge) {
+      simBadge.hidden = !isSim;
+    }
+    if (hostChip) {
+      if (cleanHost) {
+        hostChip.textContent = cleanHost;
+        hostChip.hidden = false;
+      } else {
+        hostChip.hidden = true;
+      }
+    }
   }
 
   function showConnectionBanner(message, isError) {
@@ -107,14 +127,13 @@
     const connected = hasServerFlag ? data.espConnected : true;
     if (connected) {
       const ipInfo = data.ip ? `Terhubung (${data.ip})` : 'ESP32 Terhubung';
-      const label = data.ip ? `Terhubung \u00b7 ${data.ip}` : 'ESP32 terhubung';
-      updateConnectionPill('is-connected', label, ipInfo);
+      updateConnectionPill('is-connected', 'Terhubung', ipInfo, data.ip);
       hideConnectionBanner();
     } else {
       const seen = typeof data.lastSeenSec === 'number'
         ? `Terakhir aktif ${data.lastSeenSec} dtk lalu`
         : 'Belum ada data dari ESP32';
-      updateConnectionPill('is-disconnected', 'ESP32 terputus', seen);
+      updateConnectionPill('is-disconnected', 'Terputus', seen, data.ip);
       showConnectionBanner(`ESP32 tidak terhubung ke server (${seen}).`, true);
     }
     return connected;
@@ -136,7 +155,7 @@
     } catch (err) {
       if (err && err.name === 'AbortError') return;
       if (myVersion === stateVersion) {
-        updateConnectionPill('is-disconnected', 'ESP32 terputus', 'Server tidak merespons');
+        updateConnectionPill('is-disconnected', 'Terputus', 'Server tidak merespons');
         showConnectionBanner('Koneksi ke server/ESP32 terputus.', true);
       }
     } finally {
@@ -312,7 +331,7 @@
       }
     } catch (_err) {
       if (myVersion === stateVersion) {
-        updateConnectionPill('is-disconnected', 'ESP32 terputus', 'Gagal mengirim perintah');
+        updateConnectionPill('is-disconnected', 'Terputus', 'Gagal mengirim perintah');
         showConnectionBanner(errorMessage, true);
       }
     } finally {
