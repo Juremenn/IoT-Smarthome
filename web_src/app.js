@@ -233,7 +233,7 @@
 
     if (d.flame) {
       dismissWelcome(true);
-      endTour();
+      endTour(true);
       cardFlame.classList.add('is-danger');
       flameBadge.className = 'icon-box icon-danger';
       flameStatus.textContent = 'Bahaya api!';
@@ -481,6 +481,7 @@
   const audioTour = $('audioTour');
 
   const tourDock = $('tourDock');
+  const tourCard = tourDock ? tourDock.querySelector('.tour-card') : null;
   const tourRig = $('tourRig');
   const btnTourMascot = $('btnTourMascot');
   const tourStepBadge = $('tourStepBadge');
@@ -493,6 +494,7 @@
   const btnTourClose = $('btnTourClose');
 
   const guideReaction = $('guideReaction');
+  const reactionCard = guideReaction ? guideReaction.querySelector('.reaction-card') : null;
   const reactionRig = $('reactionRig');
   const reactionText = $('reactionText');
   const btnReactionClose = $('btnReactionClose');
@@ -889,12 +891,293 @@
     }, { passive: true });
   }
 
-  function hideGuideReaction() {
+  const SWIPE_DISMISS_THRESHOLD_PX = 25;
+
+  function clearBannerMotionState(containerEl) {
+    if (!containerEl) return;
+    containerEl.classList.remove('is-entering', 'is-closing', 'is-dragging', 'is-snapback');
+    [
+      '--drag-y',
+      '--drag-mascot-y',
+      '--drag-opacity',
+      '--mascot-exit-duration',
+      '--exit-delay',
+      '--exit-duration',
+    ].forEach(prop => containerEl.style.removeProperty(prop));
+  }
+
+  function triggerBannerEnter(containerEl, cardEl) {
+    if (!containerEl) return;
+    if (typeof containerEl._cancelBannerExit === 'function') {
+      containerEl._cancelBannerExit();
+    }
+    clearBannerMotionState(containerEl);
+    containerEl.hidden = false;
+    if (!cardEl || reducedMotion) return;
+
+    void cardEl.offsetWidth;
+    containerEl.classList.add('is-entering');
+
+    let timer = null;
+    const cleanup = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      cardEl.removeEventListener('animationend', onEnd);
+      containerEl.classList.remove('is-entering');
+    };
+    const onEnd = e => {
+      if (e.target === cardEl && e.animationName === 'bannerCardEnterUp') {
+        cleanup();
+      }
+    };
+    cardEl.addEventListener('animationend', onEnd);
+    timer = setTimeout(cleanup, 360);
+  }
+
+  function runStaggeredExit(containerEl, cardEl, options) {
+    const opts = options || {};
+    if (!containerEl || containerEl.hidden) {
+      if (typeof opts.onHidden === 'function') opts.onHidden();
+      return;
+    }
+
+    const immediate = Boolean(opts.immediate || reducedMotion);
+    if (containerEl.classList.contains('is-closing') && !immediate) {
+      return;
+    }
+
+    if (typeof containerEl._cancelBannerExit === 'function') {
+      containerEl._cancelBannerExit();
+    }
+
+    if (immediate || !cardEl) {
+      clearBannerMotionState(containerEl);
+      containerEl.hidden = true;
+      if (typeof opts.onHidden === 'function') opts.onHidden();
+      return;
+    }
+
+    const vel = Math.max(0, Math.min(2.2, Number(opts.velocity) || 0));
+    const isSwipe = vel > 0.05 || (Number(opts.dragY) || 0) > 0;
+    const mascotDur = isSwipe ? Math.round(Math.max(110, 220 - vel * 60)) : 220;
+    const cardDelay = isSwipe ? Math.round(Math.max(15, 60 - vel * 28)) : 60;
+    const cardDur = isSwipe ? Math.round(Math.max(130, 260 - vel * 72)) : 260;
+
+    containerEl.classList.remove('is-entering', 'is-dragging', 'is-snapback');
+    containerEl.style.setProperty('--drag-y', `${(Number(opts.dragY) || 0).toFixed(1)}px`);
+    containerEl.style.setProperty('--drag-mascot-y', `${(Number(opts.dragMascotY) || 0).toFixed(1)}px`);
+    containerEl.style.setProperty('--drag-opacity', (opts.dragOpacity !== undefined ? Number(opts.dragOpacity) : 1).toFixed(3));
+    containerEl.style.setProperty('--mascot-exit-duration', `${mascotDur}ms`);
+    containerEl.style.setProperty('--exit-delay', `${cardDelay}ms`);
+    containerEl.style.setProperty('--exit-duration', `${cardDur}ms`);
+
+    void cardEl.offsetWidth;
+    containerEl.classList.add('is-closing');
+
+    let finished = false;
+    let fallbackTimer = null;
+
+    const cleanup = () => {
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      cardEl.removeEventListener('animationend', onAnimEnd);
+      if (containerEl._cancelBannerExit === cancel) {
+        containerEl._cancelBannerExit = null;
+      }
+    };
+
+    const cancel = () => {
+      finished = true;
+      cleanup();
+      clearBannerMotionState(containerEl);
+    };
+
+    const complete = () => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      clearBannerMotionState(containerEl);
+      containerEl.hidden = true;
+      if (typeof opts.onHidden === 'function') opts.onHidden();
+    };
+
+    const onAnimEnd = e => {
+      if (e.target === cardEl && e.animationName === 'bannerCardExitDown') {
+        complete();
+      }
+    };
+
+    containerEl._cancelBannerExit = cancel;
+    cardEl.addEventListener('animationend', onAnimEnd);
+    fallbackTimer = setTimeout(complete, cardDelay + cardDur + 60);
+  }
+
+  function attachBannerSwipeDismiss(containerEl, cardEl, options) {
+    if (!containerEl || !cardEl) return;
+    const opts = options || {};
+    let drag = null;
+    let snapTimer = null;
+
+    const clearSnapback = () => {
+      if (snapTimer) {
+        clearTimeout(snapTimer);
+        snapTimer = null;
+      }
+      cardEl.removeEventListener('transitionend', onSnapEnd);
+      containerEl.classList.remove('is-snapback');
+    };
+
+    const onSnapEnd = e => {
+      if (e.target === cardEl && e.propertyName === 'transform') {
+        clearSnapback();
+      }
+    };
+
+    const snapBack = () => {
+      clearSnapback();
+      containerEl.classList.remove('is-dragging');
+      containerEl.style.setProperty('--drag-y', '0px');
+      containerEl.style.setProperty('--drag-mascot-y', '0px');
+      containerEl.style.setProperty('--drag-opacity', '1');
+      containerEl.classList.add('is-snapback');
+      cardEl.addEventListener('transitionend', onSnapEnd);
+      snapTimer = setTimeout(clearSnapback, 300);
+      if (typeof opts.onDragCancel === 'function') opts.onDragCancel();
+    };
+
+    cardEl.addEventListener('pointerdown', e => {
+      if (containerEl.hidden || containerEl.classList.contains('is-closing')) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.target && e.target.closest('button, a, input, select')) return;
+
+      clearSnapback();
+      drag = {
+        id: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        lastY: e.clientY,
+        lastT: performance.now(),
+        vy: 0,
+        active: false,
+      };
+    });
+
+    cardEl.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      const now = performance.now();
+      const dt = Math.max(4, now - drag.lastT);
+      const instVy = (e.clientY - drag.lastY) / dt;
+      drag.vy = drag.vy * 0.45 + instVy * 0.55;
+      drag.lastY = e.clientY;
+      drag.lastT = now;
+
+      if (!drag.active) {
+        if (dy > 6 && dy > Math.abs(dx) * 1.15) {
+          drag.active = true;
+          containerEl.classList.remove('is-entering');
+          containerEl.classList.add('is-dragging');
+          try {
+            cardEl.setPointerCapture(drag.id);
+          } catch (_) {
+            // Pointer capture may fail on synthetic events
+          }
+          if (typeof opts.onDragStart === 'function') opts.onDragStart();
+        } else {
+          return;
+        }
+      }
+
+      const clampedY = dy >= 0 ? dy : dy * 0.22;
+      const mascotY = Math.min(8, Math.max(-2, clampedY * 0.18));
+      const dragOpacity = Math.max(0.45, 1 - Math.max(0, clampedY) / 140);
+
+      containerEl.style.setProperty('--drag-y', `${clampedY.toFixed(1)}px`);
+      containerEl.style.setProperty('--drag-mascot-y', `${mascotY.toFixed(1)}px`);
+      containerEl.style.setProperty('--drag-opacity', dragOpacity.toFixed(3));
+
+      if (dy >= SWIPE_DISMISS_THRESHOLD_PX) {
+        const pointerId = drag.id;
+        const releaseVel = Math.max(0.25, drag.vy);
+        drag = null;
+        try {
+          cardEl.releasePointerCapture(pointerId);
+        } catch (_) {
+          // Ignore if already released
+        }
+        if (typeof opts.onDismiss === 'function') {
+          opts.onDismiss({
+            dragY: clampedY,
+            dragMascotY: mascotY,
+            dragOpacity,
+            velocity: releaseVel,
+          });
+        }
+      }
+    });
+
+    const handlePointerEnd = e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const wasActive = drag.active;
+      const releaseVel = drag.vy;
+      const dy = e.clientY - drag.startY;
+      const pointerId = drag.id;
+      drag = null;
+
+      if (!wasActive) return;
+      try {
+        cardEl.releasePointerCapture(pointerId);
+      } catch (_) {
+        // Ignore if already released
+      }
+
+      if (e.type === 'pointerup' && (dy >= SWIPE_DISMISS_THRESHOLD_PX || (dy > 10 && releaseVel > 0.45))) {
+        const clampedY = Math.max(0, dy);
+        const mascotY = Math.min(8, clampedY * 0.18);
+        const dragOpacity = Math.max(0.45, 1 - clampedY / 140);
+        if (typeof opts.onDismiss === 'function') {
+          opts.onDismiss({
+            dragY: clampedY,
+            dragMascotY: mascotY,
+            dragOpacity,
+            velocity: Math.max(0.25, releaseVel),
+          });
+        }
+      } else {
+        snapBack();
+      }
+    };
+
+    cardEl.addEventListener('pointerup', handlePointerEnd);
+    cardEl.addEventListener('pointercancel', handlePointerEnd);
+  }
+
+  function scheduleReactionAutoDismiss(delayMs) {
+    if (reactionTimer) clearTimeout(reactionTimer);
+    reactionTimer = setTimeout(() => {
+      reactionTimer = null;
+      hideGuideReaction(false);
+    }, delayMs || 3200);
+  }
+
+  function hideGuideReaction(immediate, exitMeta) {
     if (reactionTimer) {
       clearTimeout(reactionTimer);
       reactionTimer = null;
     }
-    if (guideReaction) guideReaction.hidden = true;
+    const meta = exitMeta || {};
+    runStaggeredExit(guideReaction, reactionCard, {
+      immediate: Boolean(immediate),
+      dragY: meta.dragY,
+      dragMascotY: meta.dragMascotY,
+      dragOpacity: meta.dragOpacity,
+      velocity: meta.velocity,
+    });
   }
 
   function triggerGuideReaction(message) {
@@ -902,7 +1185,7 @@
     waveSpring.x = 1;
     waveSpring.v = 0;
     waveSpring.target = 0;
-    if (tourDock && !tourDock.hidden) {
+    if (tourDock && !tourDock.hidden && !tourDock.classList.contains('is-closing')) {
       if (tourText) tourText.textContent = message;
       ensureRigRunning();
       return;
@@ -911,17 +1194,40 @@
     if (welcomeOverlay && !welcomeOverlay.classList.contains('is-hidden')) return;
 
     reactionText.textContent = message;
-    guideReaction.hidden = false;
+    triggerBannerEnter(guideReaction, reactionCard);
     ensureRigRunning();
-    if (reactionTimer) clearTimeout(reactionTimer);
-    reactionTimer = setTimeout(() => {
-      hideGuideReaction();
-    }, 3200);
+    scheduleReactionAutoDismiss(3200);
   }
 
   if (btnReactionClose) {
-    btnReactionClose.addEventListener('click', hideGuideReaction);
+    btnReactionClose.addEventListener('click', () => {
+      hapticTap();
+      hideGuideReaction(false);
+    });
   }
+
+  attachBannerSwipeDismiss(guideReaction, reactionCard, {
+    onDragStart: () => {
+      if (reactionTimer) {
+        clearTimeout(reactionTimer);
+        reactionTimer = null;
+      }
+    },
+    onDragCancel: () => {
+      scheduleReactionAutoDismiss(2200);
+    },
+    onDismiss: exitMeta => {
+      hapticTap();
+      hideGuideReaction(false, exitMeta);
+    },
+  });
+
+  attachBannerSwipeDismiss(tourDock, tourCard, {
+    onDismiss: exitMeta => {
+      hapticTap();
+      endTour(false, exitMeta);
+    },
+  });
 
   function updateTourDockTargets() {
     if (!tourDock || tourDock.hidden) return;
@@ -1022,9 +1328,11 @@
     tourText.textContent = step.text;
     btnTourPrev.hidden = index === 0;
     btnTourNext.textContent = index === TOUR_STEPS.length - 1 ? 'Selesai' : 'Lanjut';
-    tourDock.hidden = false;
+    if (tourDock.hidden || tourDock.classList.contains('is-closing')) {
+      triggerBannerEnter(tourDock, tourCard);
+    }
     document.body.classList.add('tour-active');
-    hideGuideReaction();
+    hideGuideReaction(true);
     updateTourDockTargets();
     ensureRigRunning();
 
@@ -1042,13 +1350,22 @@
     renderTourStep(0);
   }
 
-  function endTour() {
+  function endTour(immediate, exitMeta) {
     clearSpotlight();
     stopAllGuideAudio();
-    if (tourDock) tourDock.hidden = true;
-    dockSpringInitialized = false;
     document.body.classList.remove('tour-active');
     tourIndex = -1;
+    const meta = exitMeta || {};
+    runStaggeredExit(tourDock, tourCard, {
+      immediate: Boolean(immediate),
+      dragY: meta.dragY,
+      dragMascotY: meta.dragMascotY,
+      dragOpacity: meta.dragOpacity,
+      velocity: meta.velocity,
+      onHidden: () => {
+        dockSpringInitialized = false;
+      },
+    });
   }
 
   function dismissWelcome(immediate) {
@@ -1171,7 +1488,7 @@
     if (btnReplayWelcome) {
       btnReplayWelcome.addEventListener('click', () => {
         unlockAudio();
-        if (tourDock && !tourDock.hidden) {
+        if (tourDock && !tourDock.hidden && !tourDock.classList.contains('is-closing')) {
           endTour();
         } else {
           startTour();
@@ -1235,6 +1552,7 @@
         }
       }, { passive: true });
       tourDock.addEventListener('touchend', e => {
+        if (tourDock.classList.contains('is-dragging') || tourDock.classList.contains('is-closing')) return;
         if (!e.changedTouches || e.changedTouches.length !== 1) return;
         const dx = e.changedTouches[0].clientX - touchStartX;
         if (Math.abs(dx) < 48) return;
@@ -1252,10 +1570,10 @@
       if (e.key === 'Escape') {
         if (!welcomeOverlay.classList.contains('is-hidden')) {
           dismissWelcome(false);
-        } else if (tourDock && !tourDock.hidden) {
+        } else if (tourDock && !tourDock.hidden && !tourDock.classList.contains('is-closing')) {
           endTour();
-        } else if (guideReaction && !guideReaction.hidden) {
-          hideGuideReaction();
+        } else if (guideReaction && !guideReaction.hidden && !guideReaction.classList.contains('is-closing')) {
+          hideGuideReaction(false);
         }
       }
     });

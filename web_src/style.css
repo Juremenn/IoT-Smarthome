@@ -1224,6 +1224,8 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   border: 1px solid rgba(0, 0, 0, 0.06);
   box-shadow: 0 18px 44px rgba(17, 24, 39, 0.14);
   contain: layout style;
+  touch-action: pan-x;
+  will-change: transform, opacity, filter;
 }
 
 .tour-avatar-popout {
@@ -1240,6 +1242,8 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   justify-content: center;
   overflow: visible;
   pointer-events: none;
+  transform-origin: center bottom;
+  will-change: transform, opacity;
 }
 
 .tour-body {
@@ -1321,11 +1325,20 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   font-size: 1.25rem;
   line-height: 1;
   color: var(--ink-secondary);
+  cursor: pointer;
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 0.15s ease,
+              color 0.15s ease;
+  will-change: transform;
 }
 
 .tour-close-btn:hover {
-  background-color: var(--bg-muted);
+  background-color: rgba(0, 0, 0, 0.05);
   color: var(--ink-primary);
+}
+
+.tour-close-btn:active {
+  transform: scale(0.75);
 }
 
 .tour-title {
@@ -1369,7 +1382,6 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   display: flex;
   justify-content: center;
   pointer-events: none;
-  animation: tourDockIn 0.3s var(--spring) both;
 }
 
 .guide-reaction[hidden] {
@@ -1390,6 +1402,8 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   background-color: var(--bg-card);
   border: 1px solid var(--border-card);
   box-shadow: 0 12px 32px rgba(17, 24, 39, 0.14);
+  touch-action: pan-x;
+  will-change: transform, opacity, filter;
 }
 
 .reaction-avatar-popout {
@@ -1399,11 +1413,15 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   margin-top: -28px;
   margin-bottom: -10px;
   margin-left: -4px;
+  position: relative;
+  z-index: 6;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   overflow: visible;
   pointer-events: none;
+  transform-origin: center bottom;
+  will-change: transform, opacity;
 }
 
 .reaction-copy {
@@ -1437,11 +1455,69 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   font-size: 1.2rem;
   color: var(--ink-secondary);
   flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 0.15s ease,
+              color 0.15s ease;
+  will-change: transform;
 }
 
 .reaction-close-btn:hover {
-  background-color: var(--bg-muted);
+  background-color: rgba(0, 0, 0, 0.05);
   color: var(--ink-primary);
+}
+
+.reaction-close-btn:active {
+  transform: scale(0.75);
+}
+
+/* Staggered iOS Enter / Drag / Exit States for Floating Guide Banners */
+.guide-reaction.is-entering .reaction-card,
+.tour-dock.is-entering .tour-card {
+  animation: bannerCardEnterUp 0.3s var(--spring) both;
+}
+
+.guide-reaction.is-dragging .reaction-card,
+.tour-dock.is-dragging .tour-card {
+  transition: none;
+  transform: translate3d(0, var(--drag-y, 0px), 0);
+  opacity: var(--drag-opacity, 1);
+}
+
+.guide-reaction.is-dragging .reaction-avatar-popout,
+.tour-dock.is-dragging .tour-avatar-popout {
+  transition: none;
+  transform: translate3d(0, var(--drag-mascot-y, 0px), 0);
+}
+
+.guide-reaction.is-snapback .reaction-card,
+.tour-dock.is-snapback .tour-card {
+  transition: transform 0.26s var(--spring), opacity 0.2s ease;
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+}
+
+.guide-reaction.is-snapback .reaction-avatar-popout,
+.tour-dock.is-snapback .tour-avatar-popout {
+  transition: transform 0.26s var(--spring);
+  transform: translate3d(0, 0, 0);
+}
+
+.guide-reaction.is-closing,
+.tour-dock.is-closing,
+.guide-reaction.is-closing .reaction-card,
+.tour-dock.is-closing .tour-card {
+  pointer-events: none;
+}
+
+.guide-reaction.is-closing .reaction-avatar-popout,
+.tour-dock.is-closing .tour-avatar-popout {
+  animation: mascotExitDown var(--mascot-exit-duration, 220ms) 0ms cubic-bezier(0.32, 0, 0.67, 0) both;
+}
+
+.guide-reaction.is-closing .reaction-card,
+.tour-dock.is-closing .tour-card {
+  animation: bannerCardExitDown var(--exit-duration, 260ms) var(--exit-delay, 60ms) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* ==========================================================================
@@ -1591,5 +1667,40 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes bannerCardEnterUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes mascotExitDown {
+  from {
+    opacity: 1;
+    transform: translate3d(0, var(--drag-mascot-y, 0px), 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--drag-mascot-y, 0px) + 18px), 0) scale(0.88);
+  }
+}
+
+@keyframes bannerCardExitDown {
+  from {
+    opacity: var(--drag-opacity, 1);
+    transform: translate3d(0, var(--drag-y, 0px), 0) scale(1);
+    filter: blur(0px);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--drag-y, 0px) + 24px), 0) scale(0.94);
+    filter: blur(4px);
   }
 }
