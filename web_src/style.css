@@ -767,7 +767,25 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
    2D RIGGED MASCOT (Mouth Lip-Sync, Blink, Articulated Arm, Smooth 60 FPS)
    ========================================================================== */
 
+.mascot-btn {
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-radius: 16px;
+  pointer-events: auto;
+  transition: transform 0.15s ease;
+}
+
+.mascot-btn:hover {
+  transform: scale(1.03);
+}
+
+.mascot-btn:active {
+  transform: scale(0.98);
+}
+
 .mascot-rig {
+  display: block;
   position: relative;
   aspect-ratio: 213 / 348;
   user-select: none;

@@ -447,6 +447,7 @@
 
   const welcomeOverlay = $('welcomeOverlay');
   const welcomeRig = $('welcomeRig');
+  const btnWelcomeMascot = $('btnWelcomeMascot');
   const btnWelcomeClose = $('btnWelcomeClose');
   const btnWelcomeVoice = $('btnWelcomeVoice');
   const welcomeVoiceLabel = $('welcomeVoiceLabel');
@@ -458,6 +459,7 @@
 
   const tourDock = $('tourDock');
   const tourRig = $('tourRig');
+  const btnTourMascot = $('btnTourMascot');
   const tourStepBadge = $('tourStepBadge');
   const tourTitle = $('tourTitle');
   const tourText = $('tourText');
@@ -491,6 +493,7 @@
   let pointerX = 0;
   let pointerY = 0;
   let nodImpulse = 0;
+  let waveImpulse = 0;
   let nextBlinkAt = performance.now() + 2600;
   let blinkProgress = 0;
   let rigRafId = null;
@@ -511,7 +514,7 @@
       pose: 'welcome',
       audio: '/tour-1.mp3',
       title: 'Sugeng Rawuh di Rumah Joglo',
-      text: 'Halo, aku Kirana Dewi! Di sini kamu bisa memantau sekaligus mengendalikan miniatur Rumah Joglo secara langsung.'
+      text: 'Di halaman utama ini, kamu bisa memantau sekaligus mengendalikan miniatur Rumah Joglo secara langsung.'
     },
     {
       tab: 'tab-perangkat',
@@ -651,11 +654,12 @@
     const lerpSpeed = rawEnergy > smoothedEnergy ? 0.34 : 0.22;
     smoothedEnergy += (rawEnergy - smoothedEnergy) * lerpSpeed;
 
-    // Smooth pointer parallax + arm target + nod decay
+    // Smooth pointer parallax + arm target + nod/wave decay
     pointerX += (pointerTargetX - pointerX) * 0.12;
     pointerY += (pointerTargetY - pointerY) * 0.12;
     armCurrentDeg += (armTargetDeg - armCurrentDeg) * 0.12;
     nodImpulse *= Math.pow(0.04, dt);
+    waveImpulse *= Math.pow(0.14, dt);
 
     // Natural eye blink every ~3.4 - 5.2 seconds
     if (now >= nextBlinkAt && blinkProgress === 0) {
@@ -679,9 +683,10 @@
     const bodyTilt = reducedMotion
       ? 0
       : Math.sin(t * 1.1) * 0.6 + (isSpeaking ? Math.sin(t * 4.2) * smoothedEnergy * 2.1 : 0) + (pointerX * 0.28);
+    const interactiveWave = reducedMotion ? 0 : Math.sin(t * 11.5) * waveImpulse * 16;
     const armWave = reducedMotion
       ? armCurrentDeg
-      : armCurrentDeg + Math.sin(t * 2.1) * 2.6 + (isSpeaking ? Math.sin(t * 6.4) * (2.5 + smoothedEnergy * 9.5) : 0);
+      : armCurrentDeg + Math.sin(t * 2.1) * 2.6 + interactiveWave + (isSpeaking ? Math.sin(t * 6.4) * (2.5 + smoothedEnergy * 9.5) : 0);
 
     if (welcomeVisible) {
       applyRigPose(welcomeRig, breathY + speechBobY, bodyTilt, armWave, smoothedEnergy, blinkAmt);
@@ -818,6 +823,7 @@
 
   function triggerGuideReaction(message) {
     nodImpulse = 1;
+    waveImpulse = 0.8;
     if (tourDock && !tourDock.hidden) {
       if (tourText) tourText.textContent = message;
       ensureRigRunning();
@@ -1013,6 +1019,48 @@
 
   if (welcomeOverlay) {
     showWelcome();
+
+    if (btnWelcomeMascot) {
+      btnWelcomeMascot.addEventListener('click', () => {
+        hapticTap();
+        unlockAudio();
+        nodImpulse = 1;
+        waveImpulse = 1;
+        blinkProgress = 0.001;
+        ensureRigRunning();
+        if (!isWelcomePlaying) playWelcomeVoice(true);
+      });
+    }
+
+    if (btnTourMascot) {
+      btnTourMascot.addEventListener('click', () => {
+        hapticTap();
+        nodImpulse = 1;
+        waveImpulse = 1;
+        blinkProgress = 0.001;
+        ensureRigRunning();
+        const step = TOUR_STEPS[tourIndex];
+        if (!step || !tourText) return;
+        const d = lastData || {};
+        if (step.target === 'cardDoor') {
+          const st = d.door === 'TERTUTUP' ? 'Tertutup' : 'Terbuka';
+          tourText.textContent = `Status pintu saat ini: ${st}. Silakan coba tekan tombol Buka 2 detik di kartu ini!`;
+        } else if (step.target === 'cardFlame') {
+          tourText.textContent = d.flame
+            ? 'Peringatan: sensor api sedang mendeteksi nyala api!'
+            : `Sensor api aman (${d.flameActiveHigh ? 'Active-HIGH' : 'Active-LOW'}). Coba tekan tombol kanan untuk menguji logikanya.`;
+        } else if (step.target === 'cardDist') {
+          const cm = d.distance > 0 ? `${d.distance} cm` : 'di luar jangkauan';
+          tourText.textContent = `Jarak terbaca sekarang: ${cm}. Dekatkan tangan di bawah 10 cm untuk memicu pintu otomatis.`;
+        } else if (step.target === 'cardTemp') {
+          tourText.textContent = d.tempValid
+            ? `Suhu ruangan sekarang ${Number(d.temp).toFixed(1)} °C dengan kelembaban ${Number(d.humidity).toFixed(0)}%.`
+            : 'Sedang menunggu pembacaan suhu terbaru dari sensor DHT11.';
+        } else {
+          tourText.textContent = step.text;
+        }
+      });
+    }
 
     if (btnWelcomeVoice) {
       btnWelcomeVoice.addEventListener('click', () => {
