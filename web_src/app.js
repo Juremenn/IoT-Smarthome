@@ -63,6 +63,7 @@
     const pill = $('connPill');
     const label = $('connPillText');
     const hostChip = $('connHostChip');
+    const divider = $('connDivider');
     const simBadge = $('simBadge');
 
     if (pill && label) {
@@ -78,6 +79,9 @@
 
     if (simBadge) {
       simBadge.hidden = !isSim;
+    }
+    if (divider) {
+      divider.hidden = !cleanHost;
     }
     if (hostChip) {
       if (cleanHost) {

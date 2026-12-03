@@ -187,12 +187,12 @@ button:disabled,
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
-  border-radius: 999px;
-  background-color: rgba(245, 158, 11, 0.12);
-  color: #92400E;
+  border-radius: 6px;
+  background-color: rgba(17, 24, 39, 0.06);
+  color: #4B5563;
   font-size: 0.625rem;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   line-height: 1.4;
 }
@@ -204,7 +204,7 @@ button:disabled,
 .conn-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
@@ -212,47 +212,55 @@ button:disabled,
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 10px 3px 8px;
-  border-radius: 999px;
   font-size: 0.75rem;
   font-weight: 500;
   line-height: 1.3;
-  border: 1px solid rgba(0, 0, 0, 0.07);
-  background-color: rgba(0, 0, 0, 0.04);
   color: #4B5563;
   white-space: nowrap;
 }
 
 .conn-signal-icon {
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   flex-shrink: 0;
+  color: #6B7280;
 }
 
 .conn-pill.is-connected {
-  background-color: rgba(236, 253, 245, 0.9);
-  border-color: rgba(167, 243, 208, 0.8);
-  color: #047857;
+  color: #1D1D1F;
+}
+
+.conn-pill.is-connected .conn-signal-icon {
+  color: #34C759;
 }
 
 .conn-pill.is-disconnected {
-  background-color: #FEF2F2;
-  border-color: rgba(252, 165, 165, 0.85);
   color: #B91C1C;
 }
 
+.conn-pill.is-disconnected .conn-signal-icon {
+  color: #DC2626;
+}
+
 .conn-pill.is-disconnected .conn-signal-icon line:nth-child(2),
-.conn-pill.is-disconnected .conn-signal-icon line:nth-child(3) {
+.conn-pill.is-disconnected .conn-signal-icon line:nth-child(3),
+.conn-pill.is-disconnected .conn-signal-icon line:nth-child(4) {
   opacity: 0.28;
 }
 
+.conn-divider {
+  width: 1px;
+  height: 12px;
+  background-color: rgba(0, 0, 0, 0.12);
+  flex-shrink: 0;
+}
+
+.conn-divider[hidden] {
+  display: none;
+}
+
 .host-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 8px;
-  border-radius: 6px;
-  background-color: rgba(0, 0, 0, 0.04);
-  color: #4B5563;
+  color: #555B66;
   font-family: var(--font-sans);
   font-size: 0.75rem;
   font-weight: 500;
