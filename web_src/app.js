@@ -512,49 +512,49 @@
       tab: 'tab-perangkat',
       target: null,
       pose: 'welcome',
-      audio: '/tour-1.mp3',
+      audio: '/tour-1.mp3?v=3',
       title: 'Sugeng Rawuh di Rumah Joglo',
-      text: 'Di halaman utama ini, kamu bisa memantau sekaligus mengendalikan miniatur Rumah Joglo secara langsung.'
+      text: 'Di halaman utama ini kamu bisa memantau sekaligus mengendalikan miniatur Rumah Joglo secara langsung.'
     },
     {
       tab: 'tab-perangkat',
       target: 'cardDoor',
       pose: 'point-door',
-      audio: '/tour-2.mp3',
+      audio: '/tour-2.mp3?v=3',
       title: 'Kontrol Pintu Servo Halus',
-      text: 'Pilih "Buka 2 detik" untuk siklus otomatis, atau tekan "Buka terus" dan "Tutup" untuk kendali manual.'
+      text: 'Tekan "Buka 2 detik" untuk siklus otomatis, atau pilih "Buka terus" dan "Tutup" secara manual.'
     },
     {
       tab: 'tab-perangkat',
       target: 'cardFlame',
       pose: 'alert',
-      audio: '/tour-3.mp3',
+      audio: '/tour-3.mp3?v=3',
       title: 'Sensor Api & Evakuasi Darurat',
-      text: 'Jika api terdeteksi (15 ms), pintu langsung terbuka penuh dan alarm aktif. Tombol kanan mengubah logika sensor.'
+      text: 'Nyala api terdeteksi dalam 15 ms langsung membuka pintu penuh dan membunyikan alarm. Tombol kanan untuk ubah logika sensor.'
     },
     {
       tab: 'tab-perangkat',
       target: 'cardDist',
       pose: 'point-sensor',
-      audio: '/tour-4.mp3',
+      audio: '/tour-4.mp3?v=3',
       title: 'Sensor Jarak Ultrasonik',
-      text: 'Saat objek terdeteksi pada jarak 10 cm atau kurang, pintu otomatis terbuka dan menahan 2 detik.'
+      text: 'Dekatkan tangan 10 cm atau kurang di depan sensor, pintunya otomatis terbuka selama 2 detik.'
     },
     {
       tab: 'tab-perangkat',
       target: 'cardTemp',
       pose: 'point-sensor',
-      audio: '/tour-5.mp3',
+      audio: '/tour-5.mp3?v=3',
       title: 'Pemantauan Suhu & Kelembaban',
-      text: 'Menampilkan suhu ruangan (\u00b0C) dan tingkat kelembaban (%) secara langsung dari sensor DHT11.'
+      text: 'Memantau suhu ruangan dan kelembapan udara langsung. Ketuk aku untuk mendengarkan angka terbarunya.'
     },
     {
       tab: 'tab-info',
       target: 'view-info',
       pose: 'nod',
-      audio: '/tour-6.mp3',
+      audio: '/tour-6.mp3?v=3',
       title: 'Otomasi & Pinout ESP32',
-      text: 'Di tab Pinout ini kamu bisa melihat ringkasan aturan otomasi serta daftar pin mikrokontroler. Selamat mencoba!'
+      text: 'Ringkasan aturan otomasi dan daftar pin mikrokontroler tersedia di tab Pinout ini. Selamat bereksperimen!'
     }
   ];
 
