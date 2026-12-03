@@ -10,7 +10,9 @@ secara interaktif dengan Zero-Impact Injected Simulator Drawer.
 import os
 import sys
 import json
+import math
 import time
+import secrets
 import threading
 from urllib.parse import urlparse, parse_qs
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -18,6 +20,22 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 WEB_SRC_DIR = BASE_DIR / "web_src"
+GUEST_DURATION_SEC = 300
+GUEST_COOLDOWN_SEC = 2.0
+GUEST_MAX_NAME_LEN = 20
+
+STATIC_TEXT_ASSETS = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/remote": ("remote.html", "text/html; charset=utf-8"),
+    "/remote.html": ("remote.html", "text/html; charset=utf-8"),
+    "/style.css": ("style.css", "text/css; charset=utf-8"),
+    "/remote.css": ("remote.css", "text/css; charset=utf-8"),
+    "/app.js": ("app.js", "application/javascript; charset=utf-8"),
+    "/remote.js": ("remote.js", "application/javascript; charset=utf-8"),
+    "/qr.js": ("qr.js", "application/javascript; charset=utf-8"),
+    "/voice.js": ("voice.js", "application/javascript; charset=utf-8"),
+}
 
 class SmartHomeState:
     def __init__(self):
@@ -53,6 +71,90 @@ class SmartHomeState:
         self.oled = True
         self.oledAddress = "0x3C"
         self.ip = "127.0.0.1:8080 (Sim)"
+        self.guest_session = None
+
+    def _prune_expired_guest(self, now=None):
+        ts = time.time() if now is None else now
+        if self.guest_session and ts >= self.guest_session["expiresAt"]:
+            self.guest_session = None
+
+    def _guest_summary_locked(self, guest_token=None, now=None):
+        ts = time.time() if now is None else now
+        self._prune_expired_guest(ts)
+        if not self.guest_session:
+            summary = {"active": False, "name": "", "remainingSec": 0}
+            if guest_token is not None:
+                return summary, False
+            return summary, None
+
+        rem = max(0, int(math.ceil(self.guest_session["expiresAt"] - ts)))
+        summary = {
+            "active": True,
+            "name": self.guest_session["name"],
+            "remainingSec": rem,
+        }
+        if guest_token is not None:
+            return summary, bool(guest_token and secrets.compare_digest(guest_token, self.guest_session["token"]))
+        return summary, None
+
+    def start_guest(self, raw_name):
+        name = " ".join(str(raw_name or "").split()).strip()
+        if not name or len(name) > GUEST_MAX_NAME_LEN:
+            return 400, {"ok": False, "error": "invalid_name", "message": "Nama wajib diisi (maksimal 20 karakter)."}
+
+        with self.lock:
+            now = time.time()
+            self._prune_expired_guest(now)
+            if self.guest_session:
+                rem = max(0, int(math.ceil(self.guest_session["expiresAt"] - now)))
+                return 409, {
+                    "ok": False,
+                    "error": "busy",
+                    "activeGuest": self.guest_session["name"],
+                    "remainingSec": rem,
+                }
+
+            token = secrets.token_hex(16)
+            expires_at = now + GUEST_DURATION_SEC
+            self.guest_session = {
+                "token": token,
+                "name": name,
+                "startedAt": now,
+                "expiresAt": expires_at,
+                "lastCmdAt": 0.0,
+            }
+            return 200, {
+                "ok": True,
+                "token": token,
+                "name": name,
+                "remainingSec": GUEST_DURATION_SEC,
+                "expiresAt": int(expires_at),
+            }
+
+    def disconnect_guest(self):
+        with self.lock:
+            self.guest_session = None
+        return 200, {"ok": True}
+
+    def validate_guest_door(self, token):
+        with self.lock:
+            now = time.time()
+            self._prune_expired_guest(now)
+            if not self.guest_session or not token or not secrets.compare_digest(token, self.guest_session["token"]):
+                return 401, {"ok": False, "error": "expired", "message": "Sesi kendali kamu sudah berakhir."}
+            if self.flame:
+                return 409, {"ok": False, "error": "fire_active", "message": "Bahaya api terdeteksi! Pintu evakuasi terbuka penuh."}
+            elapsed = now - self.guest_session["lastCmdAt"]
+            if elapsed < GUEST_COOLDOWN_SEC:
+                retry_sec = round(GUEST_COOLDOWN_SEC - elapsed, 1)
+                return 429, {
+                    "ok": False,
+                    "error": "cooldown",
+                    "retryAfterSec": retry_sec,
+                    "message": "Tunggu sebentar (jeda servo 2 detik).",
+                }
+            self.guest_session["lastCmdAt"] = now
+            return 200, None
 
     def trigger_auto_door(self):
         if self.door == "EVAKUASI":
@@ -83,12 +185,13 @@ class SmartHomeState:
             if self.door == "TERTUTUP":
                 self.trigger_auto_door()
 
-    def to_dict(self):
+    def to_dict(self, guest_token=None):
         with self.lock:
             self.update_automation()
             uptime_sec = int(time.time() - self.start_time)
-            
-            return {
+            guest_summary, guest_authorized = self._guest_summary_locked(guest_token=guest_token)
+
+            payload = {
                 "flame": bool(self.flame),
                 "flameRaw": int(self.flameRaw),
                 "flameActiveHigh": bool(self.flameActiveHigh),
@@ -110,7 +213,11 @@ class SmartHomeState:
                 "rawEcho": int(self.rawEcho),
                 "ip": str(self.ip),
                 "uptime": uptime_sec,
+                "guest": guest_summary,
             }
+            if guest_authorized is not None:
+                payload["guestAuthorized"] = guest_authorized
+            return payload
 
 state = SmartHomeState()
 
@@ -125,7 +232,14 @@ class MockServerHandler(BaseHTTPRequestHandler):
     def send_cors_headers(self):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Guest-Token")
+
+    def extract_guest_token(self, query):
+        hdr = self.headers.get("X-Guest-Token")
+        if hdr:
+            return hdr.strip()
+        vals = query.get("guestToken") or []
+        return vals[0].strip() if vals else None
 
     def do_OPTIONS(self):
         self.send_response(200)
@@ -137,41 +251,17 @@ class MockServerHandler(BaseHTTPRequestHandler):
         path = parsed.path
         query = parse_qs(parsed.query)
 
-        # 1. Dashboard Web
-        if path in ("/", "/index.html"):
-            index_file = WEB_SRC_DIR / "index.html"
-            if not index_file.exists():
-                self.send_error(404, "web_src/index.html not found")
+        # 1. Dashboard & Static Web Assets
+        if path in STATIC_TEXT_ASSETS:
+            filename, content_type = STATIC_TEXT_ASSETS[path]
+            target_file = WEB_SRC_DIR / filename
+            if not target_file.exists():
+                self.send_error(404, f"web_src/{filename} not found")
                 return
-            content = index_file.read_text(encoding="utf-8")
+            content = target_file.read_text(encoding="utf-8")
             self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_cors_headers()
-            self.end_headers()
-            self.wfile.write(content.encode("utf-8"))
-            return
-
-        elif path == "/style.css":
-            css_file = WEB_SRC_DIR / "style.css"
-            if not css_file.exists():
-                self.send_error(404, "web_src/style.css not found")
-                return
-            content = css_file.read_text(encoding="utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "text/css; charset=utf-8")
-            self.send_cors_headers()
-            self.end_headers()
-            self.wfile.write(content.encode("utf-8"))
-            return
-
-        elif path == "/app.js":
-            js_file = WEB_SRC_DIR / "app.js"
-            if not js_file.exists():
-                self.send_error(404, "web_src/app.js not found")
-                return
-            content = js_file.read_text(encoding="utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Content-Type", content_type)
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
             self.send_cors_headers()
             self.end_headers()
             self.wfile.write(content.encode("utf-8"))
@@ -207,11 +297,29 @@ class MockServerHandler(BaseHTTPRequestHandler):
 
         # 2. ESP32 REST API
         elif path == "/api/status":
-            self.send_json(state.to_dict())
+            guest_token = self.extract_guest_token(query)
+            self.send_json(state.to_dict(guest_token=guest_token))
             return
 
         elif path == "/api/door":
             action = query.get("action", [""])[0]
+            guest_token = self.extract_guest_token(query)
+            is_voice = query.get("voice", [""])[0] == "1"
+
+            if guest_token is not None:
+                status_code, err_payload = state.validate_guest_door(guest_token)
+                if err_payload is not None:
+                    self.send_json(err_payload, status_code=status_code)
+                    return
+            elif is_voice:
+                with state.lock:
+                    if state.flame:
+                        self.send_json(
+                            {"ok": False, "error": "fire_active", "message": "Bahaya api aktif! Pintu evakuasi terbuka penuh."},
+                            status_code=409,
+                        )
+                        return
+
             with state.lock:
                 if action == "auto":
                     state.trigger_auto_door()
@@ -223,7 +331,7 @@ class MockServerHandler(BaseHTTPRequestHandler):
                     mode = query.get("mode", [""])[0]
                     if mode.isdigit():
                         state.doorTriggerMode = int(mode)
-            self.send_json(state.to_dict())
+            self.send_json(state.to_dict(guest_token=guest_token))
             return
 
         elif path == "/api/flame":
@@ -256,14 +364,24 @@ class MockServerHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urlparse(self.path)
-        if parsed.path == "/api/simulator/update":
-            content_length = int(self.headers.get("Content-Length", 0))
-            body = self.rfile.read(content_length).decode("utf-8")
-            try:
-                data = json.loads(body)
-            except Exception:
-                data = {}
+        content_length = int(self.headers.get("Content-Length", 0))
+        body = self.rfile.read(content_length).decode("utf-8") if content_length > 0 else ""
+        try:
+            data = json.loads(body) if body else {}
+        except Exception:
+            data = {}
 
+        if parsed.path == "/api/guest/start":
+            status_code, payload = state.start_guest(data.get("name", ""))
+            self.send_json(payload, status_code=status_code)
+            return
+
+        if parsed.path == "/api/guest/disconnect":
+            status_code, payload = state.disconnect_guest()
+            self.send_json(payload, status_code=status_code)
+            return
+
+        if parsed.path == "/api/simulator/update":
             with state.lock:
                 if "temp" in data:
                     state.temp = float(data["temp"])
@@ -284,9 +402,9 @@ class MockServerHandler(BaseHTTPRequestHandler):
 
         self.send_error(404, "Not Found")
 
-    def send_json(self, data):
+    def send_json(self, data, status_code=200):
         payload = json.dumps(data)
-        self.send_response(200)
+        self.send_response(status_code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
         self.send_cors_headers()

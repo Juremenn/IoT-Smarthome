@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=8">
+  <link rel="stylesheet" href="/style.css?v=9">
 </head>
 <body>
 
@@ -209,6 +209,68 @@
         </div>
 
       </div>
+
+      <!-- Bottom 2-Column Interactive Grid: Voice Command + QR Remote Access -->
+      <div class="interactive-grid">
+        <article class="card card-voice" id="cardVoice" aria-labelledby="voiceLabel">
+          <div class="card-top">
+            <h2 class="card-title" id="voiceLabel">Kontrol Suara</h2>
+            <span class="voice-mode-tag" id="voiceModeTag">id-ID</span>
+          </div>
+
+          <div class="voice-center">
+            <button type="button" class="voice-mic-btn" id="btnVoiceMic" aria-label="Ketuk untuk memberi perintah suara" aria-pressed="false">
+              <svg class="voice-mic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="2" width="6" height="12" rx="3"/>
+                <path d="M5 10a7 7 0 0 0 14 0"/>
+                <line x1="12" y1="17" x2="12" y2="22"/>
+                <line x1="8" y1="22" x2="16" y2="22"/>
+              </svg>
+              <span class="voice-eq-bars" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
+              </span>
+            </button>
+
+            <div class="voice-status-copy">
+              <p class="voice-status-text" id="voiceStatusText">Ketuk &amp; ucapkan perintah</p>
+              <p class="voice-transcript" id="voiceTranscript" hidden></p>
+            </div>
+          </div>
+
+          <div class="voice-chips" role="group" aria-label="Contoh perintah suara">
+            <button type="button" class="voice-chip" data-voice-phrase="Buka pintu">Buka pintu</button>
+            <button type="button" class="voice-chip" data-voice-phrase="Tutup pintu">Tutup pintu</button>
+            <button type="button" class="voice-chip" data-voice-phrase="Buka sebentar">Buka sebentar</button>
+          </div>
+        </article>
+
+        <article class="card card-remote" id="cardRemoteQr" aria-labelledby="remoteCardLabel">
+          <div class="card-top">
+            <h2 class="card-title" id="remoteCardLabel">Kendalikan dari HP</h2>
+            <span class="remote-duration-tag">5 menit</span>
+          </div>
+
+          <div class="remote-qr-row">
+            <div class="qr-frame" id="remoteQrBox" aria-label="QR Code menuju halaman kendali HP"></div>
+            <div class="remote-qr-copy">
+              <p class="remote-subtitle">Scan QR, masukkan nama, dan coba langsung selama 5 menit.</p>
+              <a class="remote-url-link" id="remoteQrUrl" href="/remote" target="_blank" rel="noopener"></a>
+            </div>
+          </div>
+
+          <div class="guest-status-box" id="guestStatusBox">
+            <p class="guest-empty-text" id="guestEmptyText">Belum ada tamu terhubung</p>
+            <div class="guest-active-bar" id="guestActiveBar" hidden>
+              <div class="guest-active-meta">
+                <span class="guest-live-dot" aria-hidden="true"></span>
+                <span class="guest-active-name" id="guestActiveName"></span>
+                <span class="guest-countdown" id="guestCountdown">05:00</span>
+              </div>
+              <button type="button" class="btn-guest-disconnect" id="btnGuestDisconnect">Putuskan</button>
+            </div>
+          </div>
+        </article>
+      </div>
     </section>
 
     <!-- Tab 2: Pinout -->
@@ -375,6 +437,8 @@
 <audio id="audioWelcome" src="/welcome.mp3?v=6" preload="auto"></audio>
 <audio id="audioTour" preload="auto"></audio>
 <audio id="audioAlarm" src="/alarm.mp3" preload="auto" loop></audio>
-<script src="/app.js?v=8" defer></script>
+<script src="/qr.js?v=9" defer></script>
+<script src="/voice.js?v=9" defer></script>
+<script src="/app.js?v=9" defer></script>
 </body>
 </html>

@@ -1,0 +1,589 @@
+/* ==========================================================================
+   RUMAH JOGLO - MOBILE GUEST REMOTE (/remote)
+   ========================================================================== */
+
+:root {
+  --bg-canvas: #F5F5F7;
+  --bg-card: #FFFFFF;
+  --bg-muted: #F2F2F7;
+  --border-card: rgba(0, 0, 0, 0.06);
+  --border-control: #D1D5DB;
+
+  --ink-primary: #111827;
+  --ink-secondary: #555B66;
+
+  --accent: #A84A28;
+  --accent-hover: #8C3B1E;
+  --safe: #15803D;
+  --danger: #B91C1C;
+  --danger-tint: #FEF2F2;
+  --danger-border: #DC2626;
+  --warn-bg: #FEF3C7;
+  --warn-text: #92400E;
+  --warn-border: #F59E0B;
+
+  --font-sans: "Poppins", system-ui, -apple-system, sans-serif;
+  --spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  font-size: 16px;
+}
+
+body {
+  min-height: 100dvh;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  line-height: 1.45;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input {
+  font-family: inherit;
+}
+
+button {
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.remote-shell {
+  width: 100%;
+  max-width: 460px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 20px 16px calc(28px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.remote-stage {
+  width: 100%;
+  animation: stageFadeIn 0.26s var(--spring) both;
+}
+
+.remote-stage[hidden] {
+  display: none;
+}
+
+.remote-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-radius: 20px;
+  padding: 18px;
+  box-shadow: 0 2px 8px rgba(17, 24, 39, 0.04);
+}
+
+/* Squircle icon badges */
+.brand-squircle {
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  background-color: #FFFFFF;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 12px;
+}
+
+.brand-logo {
+  width: 44px;
+  height: 25px;
+  object-fit: contain;
+}
+
+.brand-squircle-sm {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background-color: #FFFFFF;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.brand-logo-sm {
+  width: 30px;
+  height: 17px;
+  object-fit: contain;
+}
+
+/* Stage 1: Join Form */
+.join-card {
+  padding: 26px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.join-brand {
+  text-align: center;
+}
+
+.eyebrow {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+
+.join-title,
+.expired-title {
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+}
+
+.join-subtitle,
+.expired-message {
+  margin-top: 6px;
+  font-size: 0.875rem;
+  color: var(--ink-secondary);
+}
+
+.join-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.field-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-control);
+  background-color: #FFFFFF;
+  font-size: 0.9375rem;
+  color: var(--ink-primary);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.field-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(168, 74, 40, 0.14);
+}
+
+.join-error {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: var(--danger-tint);
+  border: 1px solid rgba(220, 38, 38, 0.22);
+  color: var(--danger);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.join-error[hidden] {
+  display: none;
+}
+
+/* Shared Buttons */
+.btn-primary {
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background-color: var(--accent);
+  color: #FFFFFF;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  transition: background-color 0.16s ease, transform 0.1s ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn-secondary {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-control);
+  color: var(--ink-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: background-color 0.16s ease, transform 0.1s ease;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: #E5E7EB;
+}
+
+.btn-secondary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Stage 2: Remote Control Header & Body */
+.remote-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.remote-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.greeting-copy {
+  min-width: 0;
+}
+
+.greeting-title {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.greeting-sub {
+  font-size: 0.75rem;
+  color: var(--ink-secondary);
+}
+
+.timer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background-color: #FFFFFF;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  color: var(--ink-primary);
+  font-size: 0.875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.timer-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background-color: #34C759;
+}
+
+.timer-pill.is-warning {
+  background-color: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+
+.timer-pill.is-warning .timer-dot {
+  background-color: #D97706;
+}
+
+.remote-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.card-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.door-badge {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.door-badge.is-open {
+  color: var(--safe);
+}
+
+.door-badge.is-danger {
+  color: var(--danger);
+}
+
+.remote-feedback {
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background-color: var(--bg-muted);
+  color: var(--ink-primary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.remote-feedback[hidden] {
+  display: none;
+}
+
+.remote-feedback.is-warn {
+  background-color: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.remote-feedback.is-danger {
+  background-color: var(--danger-tint);
+  color: var(--danger);
+}
+
+.thumb-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.thumb-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.thumb-btn {
+  min-height: 52px;
+}
+
+.telemetry-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.metric-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.metric-reading {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.metric-unit {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.metric-note {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.flame-safe {
+  font-size: 1.125rem;
+  color: var(--safe);
+}
+
+.flame-danger {
+  font-size: 1.125rem;
+  color: var(--danger);
+}
+
+.metric-tile.is-danger {
+  background-color: var(--danger-tint);
+  border-color: var(--danger-border);
+}
+
+/* Conditional Voice Card */
+.voice-remote-card[hidden] {
+  display: none;
+}
+
+.voice-tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  background-color: var(--bg-muted);
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.remote-voice-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.remote-mic-btn {
+  width: 54px;
+  height: 54px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--bg-muted);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  color: var(--ink-primary);
+  transition: transform 0.14s var(--spring), background-color 0.2s ease, color 0.2s ease;
+}
+
+.remote-mic-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.remote-mic-btn.is-listening {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mic-svg {
+  width: 22px;
+  height: 22px;
+}
+
+.voice-eq-bars {
+  display: none;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+}
+
+.remote-mic-btn.is-listening .mic-svg {
+  display: none;
+}
+
+.remote-mic-btn.is-listening .voice-eq-bars {
+  display: inline-flex;
+}
+
+.voice-eq-bars span {
+  display: block;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background-color: currentColor;
+  animation: eqPulse 0.72s ease-in-out infinite;
+}
+
+.voice-eq-bars span:nth-child(2) { animation-delay: 0.14s; }
+.voice-eq-bars span:nth-child(3) { animation-delay: 0.28s; }
+.voice-eq-bars span:nth-child(4) { animation-delay: 0.42s; }
+
+@keyframes eqPulse {
+  0%, 100% { transform: scaleY(0.35); opacity: 0.75; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+
+.remote-voice-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.remote-voice-status {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.remote-voice-transcript {
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+
+.remote-voice-transcript[hidden] {
+  display: none;
+}
+
+/* Stage 3: Expired */
+.expired-card {
+  padding: 30px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.rejoin-btn {
+  margin-top: 10px;
+  max-width: 220px;
+}
+
+@keyframes stageFadeIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

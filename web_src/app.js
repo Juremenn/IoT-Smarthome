@@ -44,16 +44,28 @@
     <circle cx="10" cy="12" r="1" fill="currentColor"/>
   `;
 
-  async function fetchJson(path, externalController) {
+  async function fetchJson(path, externalController, fetchOpts) {
     const controller = externalController || new AbortController();
     const timeout = setTimeout(() => controller.abort(), 3000);
+    const opts = Object.assign({
+      cache: 'no-store',
+      signal: controller.signal,
+    }, fetchOpts || {});
     try {
-      const res = await fetch(`${CONFIG.ESP32_BASE_URL}${path}`, {
-        cache: 'no-store',
-        signal: controller.signal
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const res = await fetch(`${CONFIG.ESP32_BASE_URL}${path}`, opts);
+      let data = null;
+      try {
+        data = await res.json();
+      } catch (_parseErr) {
+        data = null;
+      }
+      if (!res.ok) {
+        const err = new Error((data && data.message) || `HTTP ${res.status}`);
+        err.status = res.status;
+        err.data = data;
+        throw err;
+      }
+      return data;
     } finally {
       clearTimeout(timeout);
     }
@@ -318,6 +330,10 @@
       tempFill.style.width = '0%';
       humText.textContent = d.dhtStatus || 'Menunggu sensor...';
     }
+
+    if (typeof renderGuestStatus === 'function') {
+      renderGuestStatus(d.guest);
+    }
   }
 
   async function sendCommand(path, optimisticFn, errorMessage) {
@@ -345,44 +361,51 @@
     }
   }
 
-  $('btnDoorAuto').addEventListener('click', () => {
-    if (lastData && lastData.flame) return;
-    hapticTap();
-    expectedDoorMode = 'AUTO_CYCLE';
-    doorHoldUntil = Date.now() + 2000;
-    triggerGuideReaction('Membuka pintu Joglo selama 2 detik, lalu menutup otomatis.');
-    sendCommand(
-      '/api/door?action=auto',
-      () => applyDoorVisual('AUTO_CYCLE', false),
-      'Gagal membuka pintu otomatis. Periksa koneksi ESP32.'
-    );
-  });
+  const DOOR_ACTIONS = {
+    auto: {
+      mode: 'AUTO_CYCLE',
+      reaction: 'Membuka pintu Joglo selama 2 detik, lalu menutup otomatis.',
+      voiceReaction: 'Siap! Membuka pintu Joglo selama 2 detik.',
+      errorMsg: 'Gagal membuka pintu otomatis. Periksa koneksi ESP32.',
+    },
+    open: {
+      mode: 'TERBUKA',
+      reaction: 'Pintu Joglo dibuka terus secara manual.',
+      voiceReaction: 'Siap! Pintu Joglo dibuka terus.',
+      errorMsg: 'Gagal membuka pintu. Periksa koneksi ESP32.',
+    },
+    close: {
+      mode: 'TERTUTUP',
+      reaction: 'Menutup pintu Joglo secara halus.',
+      voiceReaction: 'Siap! Menutup pintu Joglo secara halus.',
+      errorMsg: 'Gagal menutup pintu. Periksa koneksi ESP32.',
+    },
+  };
 
-  $('btnDoorOpen').addEventListener('click', () => {
-    if (lastData && lastData.flame) return;
+  function executeDoorAction(action, fromVoice) {
+    const meta = DOOR_ACTIONS[action];
+    if (!meta) return;
+    if (lastData && lastData.flame) {
+      if (fromVoice) {
+        triggerGuideReaction('Bahaya api aktif! Pintu evakuasi tetap terbuka penuh.');
+      }
+      return;
+    }
     hapticTap();
-    expectedDoorMode = 'TERBUKA';
+    expectedDoorMode = meta.mode;
     doorHoldUntil = Date.now() + 2000;
-    triggerGuideReaction('Pintu Joglo dibuka terus secara manual.');
+    triggerGuideReaction(fromVoice ? meta.voiceReaction : meta.reaction);
+    const query = fromVoice ? `/api/door?action=${action}&voice=1` : `/api/door?action=${action}`;
     sendCommand(
-      '/api/door?action=open',
-      () => applyDoorVisual('TERBUKA', false),
-      'Gagal membuka pintu. Periksa koneksi ESP32.'
+      query,
+      () => applyDoorVisual(meta.mode, false),
+      meta.errorMsg
     );
-  });
+  }
 
-  $('btnDoorClose').addEventListener('click', () => {
-    if (lastData && lastData.flame) return;
-    hapticTap();
-    expectedDoorMode = 'TERTUTUP';
-    doorHoldUntil = Date.now() + 2000;
-    triggerGuideReaction('Menutup pintu Joglo secara halus.');
-    sendCommand(
-      '/api/door?action=close',
-      () => applyDoorVisual('TERTUTUP', false),
-      'Gagal menutup pintu. Periksa koneksi ESP32.'
-    );
-  });
+  $('btnDoorAuto').addEventListener('click', () => executeDoorAction('auto', false));
+  $('btnDoorOpen').addEventListener('click', () => executeDoorAction('open', false));
+  $('btnDoorClose').addEventListener('click', () => executeDoorAction('close', false));
 
   $('btnFlameToggleLogic').addEventListener('click', () => {
     hapticTap();
@@ -1578,6 +1601,157 @@
       }
     });
   }
+
+  // Bottom Grid: Voice Command + QR Remote Access
+  const btnVoiceMic = $('btnVoiceMic');
+  const voiceModeTag = $('voiceModeTag');
+  const voiceStatusText = $('voiceStatusText');
+  const voiceTranscript = $('voiceTranscript');
+  const remoteQrBox = $('remoteQrBox');
+  const remoteQrUrl = $('remoteQrUrl');
+  const guestEmptyText = $('guestEmptyText');
+  const guestActiveBar = $('guestActiveBar');
+  const guestActiveName = $('guestActiveName');
+  const guestCountdown = $('guestCountdown');
+  const btnGuestDisconnect = $('btnGuestDisconnect');
+
+  let guestDeadlineMs = 0;
+  let guestTickTimer = null;
+
+  function formatMmSs(totalSec) {
+    const clamped = Math.max(0, Math.floor(Number(totalSec) || 0));
+    const m = Math.floor(clamped / 60);
+    const s = clamped % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function updateGuestCountdownTick() {
+    if (!guestCountdown || !guestDeadlineMs) return;
+    const remSec = Math.max(0, Math.ceil((guestDeadlineMs - Date.now()) / 1000));
+    guestCountdown.textContent = formatMmSs(remSec);
+  }
+
+  function renderGuestStatus(guest) {
+    if (!guestEmptyText || !guestActiveBar || !guestActiveName || !guestCountdown) return;
+    if (guest && guest.active && guest.name) {
+      guestDeadlineMs = Date.now() + Math.max(0, Number(guest.remainingSec) || 0) * 1000;
+      guestActiveName.textContent = guest.name;
+      guestEmptyText.hidden = true;
+      guestActiveBar.hidden = false;
+      updateGuestCountdownTick();
+      if (!guestTickTimer) {
+        guestTickTimer = setInterval(updateGuestCountdownTick, 1000);
+      }
+    } else {
+      guestDeadlineMs = 0;
+      if (guestTickTimer) {
+        clearInterval(guestTickTimer);
+        guestTickTimer = null;
+      }
+      guestActiveBar.hidden = true;
+      guestEmptyText.hidden = false;
+    }
+  }
+
+  if (remoteQrBox && remoteQrUrl && window.JogloQR) {
+    const targetRemoteUrl = `${CONFIG.ESP32_BASE_URL}/remote`;
+    remoteQrBox.innerHTML = window.JogloQR.renderSvg(targetRemoteUrl, {
+      quietZone: 3,
+      label: `QR Code untuk membuka ${targetRemoteUrl}`,
+    });
+    remoteQrUrl.textContent = targetRemoteUrl;
+    remoteQrUrl.href = targetRemoteUrl;
+  }
+
+  if (btnGuestDisconnect) {
+    btnGuestDisconnect.addEventListener('click', async () => {
+      hapticTap();
+      btnGuestDisconnect.disabled = true;
+      try {
+        await fetchJson('/api/guest/disconnect', null, { method: 'POST' });
+        renderGuestStatus({ active: false, name: '', remainingSec: 0 });
+        triggerGuideReaction('Sesi tamu telah diputuskan oleh penjaga.');
+      } catch (_err) {
+        showConnectionBanner('Gagal memutus sesi tamu.', true);
+      } finally {
+        btnGuestDisconnect.disabled = false;
+      }
+    });
+  }
+
+  function handleVoicePhrase(phrase) {
+    const clean = String(phrase || '').trim();
+    if (!clean) return;
+    if (voiceTranscript) {
+      voiceTranscript.textContent = `"${clean}"`;
+      voiceTranscript.hidden = false;
+    }
+    const parsed = window.JogloVoice ? window.JogloVoice.parseCommand(clean) : null;
+    if (!parsed) {
+      if (voiceStatusText) voiceStatusText.textContent = 'Perintah belum dikenali';
+      triggerGuideReaction('Coba ucapkan "Buka pintu", "Tutup pintu", atau "Buka sebentar".');
+      return;
+    }
+    if (voiceStatusText) voiceStatusText.textContent = parsed.label;
+    executeDoorAction(parsed.action, true);
+  }
+
+  if (btnVoiceMic) {
+    const voiceSupported = Boolean(window.JogloVoice && window.JogloVoice.isSupported());
+    if (!voiceSupported) {
+      if (voiceModeTag) voiceModeTag.textContent = 'Tidak didukung';
+      if (voiceStatusText) voiceStatusText.textContent = 'Browser ini tidak mendukung mikrofon suara';
+      btnVoiceMic.disabled = true;
+    } else {
+      const voiceCtrl = window.JogloVoice.createController({
+        onStart: () => {
+          btnVoiceMic.classList.add('is-listening');
+          btnVoiceMic.setAttribute('aria-pressed', 'true');
+          if (voiceModeTag) voiceModeTag.textContent = 'Aktif';
+          if (voiceStatusText) voiceStatusText.textContent = 'Mendengarkan...';
+          if (voiceTranscript) voiceTranscript.hidden = true;
+        },
+        onTranscript: (text, isFinal) => {
+          if (voiceTranscript) {
+            voiceTranscript.textContent = `"${text}"`;
+            voiceTranscript.hidden = false;
+          }
+          if (!isFinal && voiceStatusText) {
+            voiceStatusText.textContent = 'Mendengar suara...';
+          }
+        },
+        onCommand: (parsed, rawText) => {
+          handleVoicePhrase(rawText);
+        },
+        onError: msg => {
+          btnVoiceMic.classList.remove('is-listening');
+          btnVoiceMic.setAttribute('aria-pressed', 'false');
+          if (voiceModeTag) voiceModeTag.textContent = 'id-ID';
+          if (voiceStatusText) voiceStatusText.textContent = msg;
+        },
+        onEnd: hadResult => {
+          btnVoiceMic.classList.remove('is-listening');
+          btnVoiceMic.setAttribute('aria-pressed', 'false');
+          if (voiceModeTag) voiceModeTag.textContent = 'id-ID';
+          if (!hadResult && voiceStatusText && voiceStatusText.textContent === 'Mendengarkan...') {
+            voiceStatusText.textContent = 'Ketuk & ucapkan perintah';
+          }
+        },
+      });
+
+      btnVoiceMic.addEventListener('click', () => {
+        hapticTap();
+        voiceCtrl.start();
+      });
+    }
+  }
+
+  document.querySelectorAll('.voice-chip[data-voice-phrase]').forEach(chip => {
+    chip.addEventListener('click', () => {
+      hapticTap();
+      handleVoicePhrase(chip.getAttribute('data-voice-phrase') || '');
+    });
+  });
 
   pollStatus();
 })();

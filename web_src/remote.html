@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F5F5F7">
+  <title>Kendali Tamu - Rumah Joglo</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/remote.css?v=9">
+</head>
+<body>
+  <main class="remote-shell">
+    <!-- Stage 1: Form Masuk Tamu -->
+    <section class="remote-stage" id="guestJoinView" aria-labelledby="joinTitle">
+      <div class="remote-card join-card">
+        <div class="join-brand">
+          <div class="brand-squircle">
+            <img class="brand-logo" src="/joglo.png" width="44" height="25" alt="Ikon Rumah Joglo" fetchpriority="high">
+          </div>
+          <p class="eyebrow">Akses Tamu 5 Menit</p>
+          <h1 class="join-title" id="joinTitle">Sugeng Rawuh!</h1>
+          <p class="join-subtitle">Masukkan nama kamu untuk mengendalikan pintu pintar Rumah Joglo langsung dari HP.</p>
+        </div>
+
+        <form class="join-form" id="guestJoinForm" novalidate>
+          <div class="field-group">
+            <label class="field-label" for="guestNameInput">Nama Kamu</label>
+            <input
+              class="field-input"
+              id="guestNameInput"
+              name="name"
+              type="text"
+              maxlength="20"
+              required
+              autocomplete="name"
+              placeholder="Contoh: Raka (maks. 20 huruf)"
+            >
+          </div>
+          <p class="join-error" id="guestJoinError" role="alert" hidden></p>
+          <button type="submit" class="btn-primary" id="btnGuestStart">Mulai Kendali (5 Menit)</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Stage 2: Remote Control Mobile -->
+    <section class="remote-stage" id="guestControlView" aria-labelledby="controlGreeting" hidden>
+      <header class="remote-header">
+        <div class="remote-header-left">
+          <div class="brand-squircle-sm">
+            <img class="brand-logo-sm" src="/joglo.png" width="30" height="17" alt="">
+          </div>
+          <div class="greeting-copy">
+            <h1 class="greeting-title" id="controlGreeting">Halo, <span id="remoteGuestName">Tamu</span></h1>
+            <p class="greeting-sub">Kendali Rumah Joglo</p>
+          </div>
+        </div>
+        <div class="timer-pill" id="remoteTimerPill" role="status" aria-live="off">
+          <span class="timer-dot" aria-hidden="true"></span>
+          <span class="timer-value" id="remoteTimerText">05:00</span>
+        </div>
+      </header>
+
+      <div class="remote-stack">
+        <article class="remote-card" aria-labelledby="remoteDoorHeading">
+          <div class="card-top">
+            <h2 class="card-label" id="remoteDoorHeading">Kontrol Pintu</h2>
+            <span class="door-badge" id="remoteDoorState">Memuat...</span>
+          </div>
+
+          <p class="remote-feedback" id="remoteFeedback" role="status" aria-live="polite" hidden></p>
+
+          <div class="thumb-controls">
+            <button type="button" class="btn-primary thumb-btn" id="btnRemoteAuto">Buka 2 Detik</button>
+            <div class="thumb-row">
+              <button type="button" class="btn-secondary thumb-btn" id="btnRemoteOpen">Buka Terus</button>
+              <button type="button" class="btn-secondary thumb-btn" id="btnRemoteClose">Tutup</button>
+            </div>
+          </div>
+        </article>
+
+        <div class="telemetry-pair">
+          <article class="remote-card metric-tile" aria-labelledby="remoteDistLabel">
+            <h2 class="card-label" id="remoteDistLabel">Jarak Ultrasonik</h2>
+            <p class="metric-reading"><span id="remoteDistValue">--</span> <span class="metric-unit">cm</span></p>
+            <p class="metric-note" id="remoteDistNote">Menunggu sensor</p>
+          </article>
+
+          <article class="remote-card metric-tile" id="remoteFlameCard" aria-labelledby="remoteFlameLabel">
+            <h2 class="card-label" id="remoteFlameLabel">Sensor Api</h2>
+            <p class="metric-reading flame-safe" id="remoteFlameState">Aman</p>
+            <p class="metric-note" id="remoteFlameNote">Mode siaga normal</p>
+          </article>
+        </div>
+
+        <article class="remote-card voice-remote-card" id="remoteVoiceCard" hidden aria-labelledby="remoteVoiceLabel">
+          <div class="card-top">
+            <h2 class="card-label" id="remoteVoiceLabel">Kontrol Suara</h2>
+            <span class="voice-tag" id="remoteVoiceTag">id-ID</span>
+          </div>
+          <div class="remote-voice-row">
+            <button type="button" class="remote-mic-btn" id="btnRemoteVoice" aria-label="Ketuk untuk perintah suara" aria-pressed="false">
+              <svg class="mic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="2" width="6" height="12" rx="3"/>
+                <path d="M5 10a7 7 0 0 0 14 0"/>
+                <line x1="12" y1="17" x2="12" y2="22"/>
+                <line x1="8" y1="22" x2="16" y2="22"/>
+              </svg>
+              <span class="voice-eq-bars" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
+              </span>
+            </button>
+            <div class="remote-voice-copy">
+              <p class="remote-voice-status" id="remoteVoiceStatus">Ketuk &amp; ucapkan perintah pintu</p>
+              <p class="remote-voice-transcript" id="remoteVoiceTranscript" hidden></p>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Stage 3: Sesi Berakhir -->
+    <section class="remote-stage" id="guestExpiredView" aria-labelledby="expiredTitle" hidden>
+      <div class="remote-card expired-card">
+        <div class="brand-squircle">
+          <img class="brand-logo" src="/joglo.png" width="44" height="25" alt="">
+        </div>
+        <h1 class="expired-title" id="expiredTitle">Waktu Sesi Habis</h1>
+        <p class="expired-message" id="expiredMessage">Terima kasih sudah mencoba Rumah Joglo!</p>
+        <button type="button" class="btn-secondary rejoin-btn" id="btnRemoteRejoin">Masuk Lagi</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="/voice.js?v=9" defer></script>
+  <script src="/remote.js?v=9" defer></script>
+</body>
+</html>
