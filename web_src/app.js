@@ -106,13 +106,14 @@
     const connected = hasServerFlag ? data.espConnected : true;
     if (connected) {
       const ipInfo = data.ip ? `Terhubung (${data.ip})` : 'ESP32 Terhubung';
-      updateConnectionPill('is-connected', 'Terhubung', ipInfo);
+      const label = data.ip ? `Terhubung \u00b7 ${data.ip}` : 'ESP32 terhubung';
+      updateConnectionPill('is-connected', label, ipInfo);
       hideConnectionBanner();
     } else {
       const seen = typeof data.lastSeenSec === 'number'
         ? `Terakhir aktif ${data.lastSeenSec} dtk lalu`
         : 'Belum ada data dari ESP32';
-      updateConnectionPill('is-disconnected', 'Terputus', seen);
+      updateConnectionPill('is-disconnected', 'ESP32 terputus', seen);
       showConnectionBanner(`ESP32 tidak terhubung ke server (${seen}).`, true);
     }
     return connected;

@@ -95,21 +95,21 @@
   <header class="app-header">
     <div class="brand">
       <img class="brand-logo" src="/joglo.png" width="44" height="25" alt="" fetchpriority="high">
-      <h1 class="brand-title">Rumah Joglo</h1>
+      <div class="brand-copy">
+        <h1 class="brand-title">Rumah Joglo</h1>
+        <p class="conn-meta is-checking" id="connPill" role="status" aria-live="polite" title="Status koneksi ESP32">
+          <span class="conn-dot" aria-hidden="true"></span>
+          <span id="connPillText">Memeriksa koneksi...</span>
+        </p>
+      </div>
     </div>
-    <div class="header-actions">
-      <span class="conn-pill is-checking" id="connPill" role="status" aria-live="polite" title="Status koneksi ESP32">
-        <span class="conn-dot" aria-hidden="true"></span>
-        <span id="connPillText">Memeriksa...</span>
-      </span>
-      <button type="button" class="btn-welcome-replay" id="btnReplayWelcome" title="Buka Pemandu Tur Rumah Joglo" aria-label="Buka Pemandu Tur Rumah Joglo">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="9"/>
-          <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
-        </svg>
-        <span>Pemandu</span>
-      </button>
-    </div>
+    <button type="button" class="btn-welcome-replay" id="btnReplayWelcome" title="Buka Pemandu Tur Rumah Joglo" aria-label="Buka Pemandu Tur Rumah Joglo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"/>
+        <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
+      </svg>
+      <span>Pemandu</span>
+    </button>
   </header>
 
   <div class="conn-banner" id="connBanner" role="status" aria-live="polite">

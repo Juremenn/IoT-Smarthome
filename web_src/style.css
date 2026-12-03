@@ -170,61 +170,55 @@ button:disabled,
   flex-shrink: 0;
 }
 
+.brand-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .brand-title {
   font-size: clamp(1.125rem, 4.5vw, 1.375rem);
   font-weight: 700;
   letter-spacing: -0.025em;
-  line-height: 1.2;
+  line-height: 1.15;
   color: var(--ink-primary);
 }
 
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.conn-pill {
+.conn-meta {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
-  border-radius: 999px;
   font-size: 0.75rem;
-  font-weight: 600;
-  border: 1px solid var(--border-card);
-  background-color: var(--bg-card);
+  font-weight: 500;
+  line-height: 1.25;
   color: var(--ink-secondary);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .conn-dot {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background-color: var(--border-control);
   flex-shrink: 0;
 }
 
-.conn-pill.is-connected {
-  background-color: var(--safe-tint);
-  border-color: #86EFAC;
-  color: var(--safe);
+.conn-meta.is-connected {
+  color: var(--ink-secondary);
 }
 
-.conn-pill.is-connected .conn-dot {
-  background-color: #16A34A;
-  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
+.conn-meta.is-connected .conn-dot {
+  background-color: var(--safe);
 }
 
-.conn-pill.is-disconnected {
-  background-color: var(--danger-tint);
-  border-color: #FCA5A5;
+.conn-meta.is-disconnected {
   color: var(--danger);
 }
 
-.conn-pill.is-disconnected .conn-dot {
+.conn-meta.is-disconnected .conn-dot {
   background-color: var(--danger-border);
 }
 
