@@ -13,8 +13,8 @@ bool apMode = true;
 bool staConfigured = false;
 unsigned long lastReconnectCheck = 0;
 
-void startAccessPoint() {
-  WiFi.mode(WIFI_AP);
+void startAccessPoint(bool keepSta) {
+  WiFi.mode(keepSta ? WIFI_AP_STA : WIFI_AP);
   WiFi.setSleep(false);
   esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW_HT20);
   esp_wifi_set_protocol(WIFI_IF_AP, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N);
@@ -36,17 +36,20 @@ void networkBegin() {
   if (!staConfigured) {
     oledShowBoot("Mode AP Mandiri...");
     terminalLog("WIFI_SSID belum diisi, memakai Mode AP");
-    startAccessPoint();
+    startAccessPoint(false);
     return;
   }
 
   oledShowBoot("Menghubungkan WiFi...");
   terminalLog("Menghubungkan ke WiFi: %s", cfg::WIFI_SSID);
 
+  WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   WiFi.disconnect(true);
   delay(100);
   WiFi.setSleep(false);
+  WiFi.setMinSecurity(WIFI_AUTH_WPA_PSK);
+  WiFi.setTxPower(WIFI_POWER_19_5dBm);
   WiFi.setAutoReconnect(true);
   WiFi.begin(cfg::WIFI_SSID, cfg::WIFI_PASS);
 
@@ -56,7 +59,6 @@ void networkBegin() {
   }
 
   if (WiFi.status() == WL_CONNECTED) {
-    WiFi.setTxPower(WIFI_POWER_19_5dBm);
     ip = WiFi.localIP().toString();
     apMode = false;
     terminalLog("WiFi STA terhubung: http://%s", ip.c_str());
@@ -68,7 +70,7 @@ void networkBegin() {
     for (int i = 0; i < n; ++i) {
       if (WiFi.SSID(i) == cfg::WIFI_SSID) {
         found = true;
-        terminalLog("SSID '%s' ditemukan (ch=%d, %ddBm) -> cek password/WPA3",
+        terminalLog("SSID '%s' ditemukan (ch=%d, %ddBm) -> retry di latar",
                     cfg::WIFI_SSID, WiFi.channel(i), WiFi.RSSI(i));
         break;
       }
@@ -81,27 +83,30 @@ void networkBegin() {
       }
     }
     WiFi.scanDelete();
-    WiFi.disconnect(true);
-    startAccessPoint();
+    startAccessPoint(true);
+    WiFi.begin(cfg::WIFI_SSID, cfg::WIFI_PASS);
   }
 }
 
 void networkMaintain(unsigned long now) {
-  if (!staConfigured || apMode) return;
-  if (now - lastReconnectCheck < cfg::WIFI_RECONNECT_MS) return;
-  lastReconnectCheck = now;
+  if (!staConfigured) return;
 
   if (WiFi.status() == WL_CONNECTED) {
     String currentIp = WiFi.localIP().toString();
-    if (currentIp != ip && currentIp != "0.0.0.0") {
+    if (currentIp != "0.0.0.0" && (apMode || currentIp != ip)) {
       ip = currentIp;
-      terminalLog("IP WiFi diperbarui: http://%s", ip.c_str());
+      apMode = false;
+      terminalLog("WiFi STA terhubung: http://%s", ip.c_str());
     }
     return;
   }
 
-  terminalLog("WiFi terputus, mencoba reconnect...");
-  WiFi.reconnect();
+  if (now - lastReconnectCheck < cfg::WIFI_RECONNECT_MS) return;
+  lastReconnectCheck = now;
+
+  terminalLog("Mencoba ulang WiFi: %s...", cfg::WIFI_SSID);
+  WiFi.disconnect(false);
+  WiFi.begin(cfg::WIFI_SSID, cfg::WIFI_PASS);
 }
 
 const String &networkIp() { return ip; }
