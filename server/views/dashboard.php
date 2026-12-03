@@ -1,3 +1,4 @@
+<?php if (!defined('JOGLO_AUTH_OK')) { header('Location: /remote', true, 302); exit; } ?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -9,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=10">
+  <link rel="stylesheet" href="/style.css?v=11">
 </head>
 <body>
 
@@ -107,13 +108,22 @@
         </div>
       </div>
     </div>
-    <button type="button" class="btn-welcome-replay" id="btnReplayWelcome" title="Buka Pemandu Tur Rumah Joglo" aria-label="Buka Pemandu Tur Rumah Joglo">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="9"/>
-        <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
-      </svg>
-      <span>Pemandu</span>
-    </button>
+    <div class="header-actions">
+      <button type="button" class="btn-header-lock" id="btnAdminLock" title="Kunci dashboard admin" aria-label="Kunci dashboard admin">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="4" y="11" width="16" height="10" rx="2.5"/>
+          <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+        </svg>
+        <span>Kunci</span>
+      </button>
+      <button type="button" class="btn-welcome-replay" id="btnReplayWelcome" title="Buka Pemandu Tur Rumah Joglo" aria-label="Buka Pemandu Tur Rumah Joglo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/>
+          <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
+        </svg>
+        <span>Pemandu</span>
+      </button>
+    </div>
   </header>
 
   <div class="conn-banner" id="connBanner" role="status" aria-live="polite" hidden>
@@ -437,8 +447,8 @@
 <audio id="audioWelcome" src="/welcome.mp3?v=6" preload="auto"></audio>
 <audio id="audioTour" preload="auto"></audio>
 <audio id="audioAlarm" src="/alarm.mp3" preload="auto" loop></audio>
-<script src="/qr.js?v=10" defer></script>
-<script src="/voice.js?v=10" defer></script>
-<script src="/app.js?v=10" defer></script>
+<script src="/qr.js?v=11" defer></script>
+<script src="/voice.js?v=11" defer></script>
+<script src="/app.js?v=11" defer></script>
 </body>
 </html>

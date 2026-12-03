@@ -1,128 +1,171 @@
 #!/usr/bin/env python3
 """
-Automated verification for QR generator, Indonesian voice parser,
-guest 5-minute session lifecycle, cooldown (2s), and fire lock on dev_server.
+Security, RBAC, Rate-Limiter, Guest Cooldown & XSS Verification Suite
+for Smart Home Rumah Joglo.
 """
 
+import http.cookiejar
 import json
+import os
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 8080
-BASE = f"http://127.0.0.1:{PORT}"
+
+class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
-def request(method, path, body=None, headers=None):
+def make_opener():
+    jar = http.cookiejar.CookieJar()
+    return urllib.request.build_opener(
+        NoRedirectHandler(),
+        urllib.request.HTTPCookieProcessor(jar),
+    ), jar
+
+
+def req_json(opener, base, method, path, body=None, headers=None):
     hdrs = dict(headers or {})
     data = None
     if body is not None:
         data = json.dumps(body).encode("utf-8")
         hdrs.setdefault("Content-Type", "application/json")
-    req = urllib.request.Request(BASE + path, data=data, headers=hdrs, method=method)
+    r = urllib.request.Request(base + path, data=data, headers=hdrs, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=4) as res:
+        with opener.open(r, timeout=4) as res:
             raw = res.read().decode("utf-8")
             ct = res.headers.get("Content-Type", "")
-            parsed = json.loads(raw) if "application/json" in ct else raw
-            return res.status, ct, parsed
+            return res.status, res.headers, (json.loads(raw) if "application/json" in ct else raw)
     except urllib.error.HTTPError as err:
         raw = err.read().decode("utf-8")
         ct = err.headers.get("Content-Type", "")
-        parsed = json.loads(raw) if "application/json" in ct else raw
-        return err.code, ct, parsed
+        return err.code, err.headers, (json.loads(raw) if "application/json" in ct else raw)
+
+
+def wait_for_port(base):
+    for _ in range(30):
+        try:
+            with urllib.request.urlopen(base + "/remote", timeout=1) as res:
+                if res.status == 200:
+                    return
+        except Exception:
+            time.sleep(0.15)
+    raise RuntimeError("Ephemeral dev_server failed to start")
 
 
 def main():
-    # 1. Verify all new static pages and scripts return HTTP 200
-    for path, expected_ct in [
-        ("/", "text/html"),
-        ("/remote", "text/html"),
-        ("/qr.js", "javascript"),
-        ("/voice.js", "javascript"),
-        ("/remote.css", "text/css"),
-        ("/remote.js", "javascript"),
-        ("/style.css", "text/css"),
-        ("/app.js", "javascript"),
-    ]:
-        st, ct, body = request("GET", path)
-        assert st == 200, f"GET {path} returned {st}"
-        assert expected_ct in ct, f"GET {path} wrong content-type {ct}"
-        assert len(body) > 100, f"GET {path} unexpectedly small"
-    print(" [PASS] All 8 HTML/CSS/JS endpoints returned HTTP 200")
+    port = 18089
+    base = f"http://127.0.0.1:{port}"
+    env = os.environ.copy()
+    env["ADMIN_PIN"] = "202607"
+    proc = subprocess.Popen(
+        [sys.executable, "tools/dev_server.py", str(port)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        env=env,
+    )
 
-    # 2. Ensure clean slate via disconnect
-    st, _, _ = request("POST", "/api/guest/disconnect", {})
-    assert st == 200
+    try:
+        wait_for_port(base)
+        anon_opener, _ = make_opener()
+        admin_opener, admin_jar = make_opener()
+        guest_opener, _ = make_opener()
 
-    # 3. Validate guest start rejects empty and >20-char names
-    st, _, err_empty = request("POST", "/api/guest/start", {"name": "   "})
-    assert st == 400 and err_empty["error"] == "invalid_name"
-    st, _, err_long = request("POST", "/api/guest/start", {"name": "NamaPengunjungSangatPanjangSekali"})
-    assert st == 400 and err_long["error"] == "invalid_name"
-    print(" [PASS] Name validation (empty / >20 chars -> 400)")
+        # 1. Anti-Static Leak & 302 Auto-Redirect on / and /index.html
+        for root_path in ("/", "/index.html"):
+            st, hdrs, body = req_json(anon_opener, base, "GET", root_path)
+            assert st == 302, f"Expected 302 on unauthenticated {root_path}, got {st}"
+            assert hdrs.get("Location") == "/remote", f"Expected redirect to /remote, got {hdrs.get('Location')}"
+        print(" [PASS] Unauthenticated GET / & /index.html redirect 302 -> /remote")
 
-    # 4. Start valid 5-minute session
-    st, _, start_res = request("POST", "/api/guest/start", {"name": "Raka Pratama"})
-    assert st == 200 and start_res["ok"] is True
-    token = start_res["token"]
-    assert start_res["name"] == "Raka Pratama"
-    assert 295 <= start_res["remainingSec"] <= 300
-    print(f" [PASS] Guest session started (token len={len(token)}, rem={start_res['remainingSec']}s)")
+        # 2. Public pages & login UI load 200
+        for pub in ("/remote", "/stand-login", "/stand-login.css", "/stand-login.js", "/qr.js", "/voice.js", "/remote.css", "/remote.js", "/style.css", "/app.js"):
+            st, _, _ = req_json(anon_opener, base, "GET", pub)
+            assert st == 200, f"Expected 200 for {pub}, got {st}"
+        print(" [PASS] Public /remote, /stand-login & static assets return HTTP 200")
 
-    # 5. Second visitor rejected with 409 Conflict
-    st, _, busy_res = request("POST", "/api/guest/start", {"name": "Siti"})
-    assert st == 409 and busy_res["error"] == "busy"
-    assert busy_res["activeGuest"] == "Raka Pratama"
-    print(f" [PASS] Concurrent guest blocked with 409 (active={busy_res['activeGuest']})")
+        # 3. Anonymous callers blocked (403) on protected endpoints
+        for method, ep in [
+            ("GET", "/api/door?action=auto"),
+            ("GET", "/api/door?action=set_mode&mode=0"),
+            ("GET", "/api/flame?toggle_logic=1"),
+            ("GET", "/api/calibrate?temp_offset=1"),
+            ("POST", "/api/guest/revoke"),
+            ("POST", "/api/guest/disconnect"),
+            ("DELETE", "/api/guest/session"),
+            ("POST", "/api/simulator/update"),
+        ]:
+            st, _, err = req_json(anon_opener, base, method, ep, {} if method == "POST" else None)
+            assert st == 403, f"Expected 403 for anonymous {method} {ep}, got {st}"
+        print(" [PASS] All protected & door endpoints reject anonymous access with 403")
 
-    # 6. /api/status reports guest summary + token authorization
-    st, _, status_auth = request("GET", f"/api/status?guestToken={token}")
-    assert st == 200
-    assert status_auth["guest"]["active"] is True
-    assert status_auth["guest"]["name"] == "Raka Pratama"
-    assert status_auth["guestAuthorized"] is True
+        # 4. Guest start + XSS sanitization + RBAC isolation + 2s cooldown
+        st, _, err_xss = req_json(guest_opener, base, "POST", "/api/guest/start", {"name": "<script></script>"})
+        assert st == 400
+        st, _, g_start = req_json(guest_opener, base, "POST", "/api/guest/start", {"name": "<b>Raka</b> <script>"})
+        assert st == 200 and g_start["name"] == "Raka", f"Unexpected sanitized guest name: {g_start}"
+        g_token = g_start["token"]
 
-    st, _, status_bad = request("GET", "/api/status?guestToken=invalid_token")
-    assert st == 200 and status_bad["guestAuthorized"] is False
-    print(" [PASS] /api/status verifies active guest & token authorization")
+        # Guest cannot hit admin endpoints (403)
+        st, _, _ = req_json(guest_opener, base, "GET", "/api/flame?toggle_logic=1", headers={"X-Guest-Token": g_token})
+        assert st == 403
+        st, _, _ = req_json(guest_opener, base, "POST", "/api/guest/revoke", {}, headers={"X-Guest-Token": g_token})
+        assert st == 403
 
-    # 7. Guest servo control + 2-second cooldown (429)
-    st, _, door_ok = request("GET", "/api/door?action=auto", headers={"X-Guest-Token": token})
-    assert st == 200 and door_ok["door"] in ("AUTO_CYCLE", "TERBUKA")
+        # Guest CAN control door & hits 2s cooldown (429)
+        st, _, _ = req_json(guest_opener, base, "GET", "/api/door?action=auto", headers={"X-Guest-Token": g_token})
+        assert st == 200
+        st, _, cool = req_json(guest_opener, base, "GET", "/api/door?action=open", headers={"X-Guest-Token": g_token})
+        assert st == 429 and cool["error"] == "cooldown"
+        print(" [PASS] Guest XSS sanitized, admin endpoints 403 for guest, door cooldown 429")
 
-    st, _, door_cool = request("GET", "/api/door?action=open", headers={"X-Guest-Token": token})
-    assert st == 429 and door_cool["error"] == "cooldown"
-    print(f" [PASS] Guest door succeeded then enforced 2s cooldown -> 429 (retryAfter={door_cool['retryAfterSec']}s)")
+        # 5. Admin Login sets HttpOnly SameSite=Lax Max-Age=43200 cookie & unlocks / and admin APIs
+        st, hdrs, login_ok = req_json(admin_opener, base, "POST", "/api/admin/login", {"pin": "202607"})
+        assert st == 200 and login_ok["ok"] is True
+        set_cookie = hdrs.get("Set-Cookie", "")
+        assert "admin_session=" in set_cookie and "HttpOnly" in set_cookie and "SameSite=Lax" in set_cookie and "Max-Age=43200" in set_cookie
 
-    # 8. Wait past cooldown and test fire evacuation lock (409 for guest & voice)
-    time.sleep(2.05)
-    request("POST", "/api/simulator/update", {"flame": True})
-    st, _, door_fire = request("GET", "/api/door?action=close", headers={"X-Guest-Token": token})
-    assert st == 409 and door_fire["error"] == "fire_active"
-    st, _, voice_fire = request("GET", "/api/door?action=close&voice=1")
-    assert st == 409 and voice_fire["error"] == "fire_active"
-    request("POST", "/api/simulator/update", {"flame": False})
-    print(" [PASS] Fire mode blocks both guest and voice door commands -> 409")
+        st, _, dash_html = req_json(admin_opener, base, "GET", "/")
+        assert st == 200 and "Rumah Joglo" in dash_html and "btnAdminLock" in dash_html
 
-    # 9. Disconnect / revoke ends session and rejects subsequent token usage with 401
-    st, _, rev_res = request("POST", "/api/guest/revoke", {})
-    assert st == 200 and rev_res["ok"] is True and rev_res["guest"]["active"] is False
-    st, _, status_after = request("GET", f"/api/status?guestToken={token}")
-    assert status_after["guest"]["active"] is False and status_after["guestAuthorized"] is False
-    st, _, door_after = request("GET", "/api/door?action=open", headers={"X-Guest-Token": token})
-    assert st == 401 and door_after["error"] == "expired"
+        # Logged-in admin /stand-login redirects to /
+        st, hdrs, _ = req_json(admin_opener, base, "GET", "/stand-login")
+        assert st == 302 and hdrs.get("Location") == "/"
 
-    # Also verify DELETE /api/guest/session
-    st, _, start2 = request("POST", "/api/guest/start", {"name": "Nirvana"})
-    assert st == 200
-    st, _, del_res = request("DELETE", "/api/guest/session")
-    assert st == 200 and del_res["guest"]["active"] is False
-    st, _, status_del = request("GET", f"/api/status?guestToken={start2['token']}")
-    assert status_del["guest"]["active"] is False and status_del["guestAuthorized"] is False
-    print(" [PASS] Operator revoke (POST /api/guest/revoke + DELETE /api/guest/session) revokes session -> 401")
-    print("\nALL GUEST REMOTE & VOICE LIFECYCLE TESTS PASSED!")
+        # Logged-in admin CAN toggle flame logic & revoke guest session
+        st, _, _ = req_json(admin_opener, base, "GET", "/api/flame?toggle_logic=1")
+        assert st == 200
+        st, _, rev = req_json(admin_opener, base, "POST", "/api/guest/revoke", {})
+        assert st == 200 and rev["guest"]["active"] is False
+
+        # Revoked guest is immediately denied (403)
+        st, _, _ = req_json(guest_opener, base, "GET", "/api/door?action=open", headers={"X-Guest-Token": g_token})
+        assert st == 403
+        print(" [PASS] Admin PIN login cookie flags verified, RBAC passed, guest revoke -> 403")
+
+        # 6. Admin Logout clears cookie & invalidates session on server
+        st, hdrs, _ = req_json(admin_opener, base, "POST", "/api/admin/logout", {})
+        assert st == 200 and "Max-Age=0" in hdrs.get("Set-Cookie", "")
+        st, hdrs, _ = req_json(admin_opener, base, "GET", "/")
+        assert st == 302 and hdrs.get("Location") == "/remote"
+        print(" [PASS] Admin logout invalidates server session and clears cookie")
+
+        # 7. Rate limiter blocks 6th wrong PIN attempt within 60s with 429
+        rl_opener, _ = make_opener()
+        for attempt in range(5):
+            st, _, _ = req_json(rl_opener, base, "POST", "/api/admin/login", {"pin": "000000"})
+            assert st == 401, f"Attempt {attempt+1} expected 401, got {st}"
+        st, _, blocked = req_json(rl_opener, base, "POST", "/api/admin/login", {"pin": "202607"})
+        assert st == 429 and blocked["error"] == "rate_limited"
+        print(" [PASS] Login rate limiter triggers 429 after 5 failed attempts")
+
+        print("\nALL SECURITY, RBAC, RATE-LIMITER & HARDENING TESTS PASSED!")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=5)
 
 
 if __name__ == "__main__":

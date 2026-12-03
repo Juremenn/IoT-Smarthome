@@ -91,7 +91,7 @@
   }
 
   async function apiRequest(path, options) {
-    const opts = Object.assign({ cache: 'no-store' }, options || {});
+    const opts = Object.assign({ cache: 'no-store', credentials: 'same-origin' }, options || {});
     const res = await fetch(path, opts);
     let data = null;
     try {

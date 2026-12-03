@@ -56,7 +56,7 @@ def sync():
     out_dir = Path("src/web")
 
     ui_specs = [
-        ("web_src/index.html", "INDEX_HTML_GZ", minify_html),
+        ("server/views/dashboard.php", "INDEX_HTML_GZ", lambda s: minify_html(re.sub(r"^<\?php.*?\?>\s*", "", s, count=1, flags=re.S))),
         ("web_src/style.css", "STYLE_CSS_GZ", minify_css),
         ("web_src/app.js", "APP_JS_GZ", minify_js),
     ]

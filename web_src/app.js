@@ -49,6 +49,7 @@
     const timeout = setTimeout(() => controller.abort(), 3000);
     const opts = Object.assign({
       cache: 'no-store',
+      credentials: 'same-origin',
       signal: controller.signal,
     }, fetchOpts || {});
     try {
@@ -60,6 +61,9 @@
         data = null;
       }
       if (!res.ok) {
+        if (res.status === 403 && data && data.error === 'forbidden') {
+          window.location.replace('/stand-login');
+        }
         const err = new Error((data && data.message) || `HTTP ${res.status}`);
         err.status = res.status;
         err.data = data;
@@ -1770,6 +1774,20 @@
       handleVoicePhrase(chip.getAttribute('data-voice-phrase') || '');
     });
   });
+
+  const btnAdminLock = $('btnAdminLock');
+  if (btnAdminLock) {
+    btnAdminLock.addEventListener('click', async () => {
+      hapticTap();
+      btnAdminLock.disabled = true;
+      try {
+        await fetchJson('/api/admin/logout', null, { method: 'POST' });
+      } catch (_err) {
+        // Redirect to stand-login even if network call fails
+      }
+      window.location.replace('/stand-login');
+    });
+  }
 
   pollStatus();
 })();

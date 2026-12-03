@@ -1308,12 +1308,20 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
    HEADER ACTION & POP-OUT WELCOME GUIDE
    ========================================================================== */
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-header-lock,
 .btn-welcome-replay {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 44px;
-  padding: 6px 14px;
+  padding: 6px 12px;
   border-radius: 999px;
   background-color: var(--bg-card);
   border: 1px solid var(--border-control);
@@ -1324,19 +1332,42 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   transition: background-color var(--ease), border-color var(--ease), transform 0.1s ease;
 }
 
+.btn-header-lock svg,
 .btn-welcome-replay svg {
   width: 15px;
   height: 15px;
+  flex-shrink: 0;
+}
+
+.btn-header-lock svg {
+  color: #374151;
+}
+
+.btn-welcome-replay svg {
   color: var(--accent);
 }
 
-.btn-welcome-replay:hover {
+.btn-header-lock:hover:not(:disabled),
+.btn-welcome-replay:hover:not(:disabled) {
   background-color: var(--bg-muted);
   border-color: var(--border-control-hover);
 }
 
-.btn-welcome-replay:active {
-  transform: scale(0.97);
+.btn-header-lock:active:not(:disabled),
+.btn-welcome-replay:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+@media (max-width: 420px) {
+  .header-actions {
+    gap: 6px;
+  }
+
+  .btn-header-lock,
+  .btn-welcome-replay {
+    padding: 6px 10px;
+    font-size: 0.75rem;
+  }
 }
 
 .welcome-overlay {
