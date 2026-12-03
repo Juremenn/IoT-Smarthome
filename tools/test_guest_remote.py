@@ -106,14 +106,22 @@ def main():
     request("POST", "/api/simulator/update", {"flame": False})
     print(" [PASS] Fire mode blocks both guest and voice door commands -> 409")
 
-    # 9. Disconnect ends session and rejects subsequent token usage with 401
-    st, _, _ = request("POST", "/api/guest/disconnect", {})
-    assert st == 200
+    # 9. Disconnect / revoke ends session and rejects subsequent token usage with 401
+    st, _, rev_res = request("POST", "/api/guest/revoke", {})
+    assert st == 200 and rev_res["ok"] is True and rev_res["guest"]["active"] is False
     st, _, status_after = request("GET", f"/api/status?guestToken={token}")
     assert status_after["guest"]["active"] is False and status_after["guestAuthorized"] is False
     st, _, door_after = request("GET", "/api/door?action=open", headers={"X-Guest-Token": token})
     assert st == 401 and door_after["error"] == "expired"
-    print(" [PASS] Operator disconnect immediately revokes session -> 401")
+
+    # Also verify DELETE /api/guest/session
+    st, _, start2 = request("POST", "/api/guest/start", {"name": "Nirvana"})
+    assert st == 200
+    st, _, del_res = request("DELETE", "/api/guest/session")
+    assert st == 200 and del_res["guest"]["active"] is False
+    st, _, status_del = request("GET", f"/api/status?guestToken={start2['token']}")
+    assert status_del["guest"]["active"] is False and status_del["guestAuthorized"] is False
+    print(" [PASS] Operator revoke (POST /api/guest/revoke + DELETE /api/guest/session) revokes session -> 401")
     print("\nALL GUEST REMOTE & VOICE LIFECYCLE TESTS PASSED!")
 
 

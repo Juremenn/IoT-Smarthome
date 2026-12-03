@@ -134,7 +134,7 @@ class SmartHomeState:
     def disconnect_guest(self):
         with self.lock:
             self.guest_session = None
-        return 200, {"ok": True}
+        return 200, {"ok": True, "guest": {"active": False, "name": "", "remainingSec": 0}}
 
     def validate_guest_door(self, token):
         with self.lock:
@@ -231,7 +231,7 @@ class MockServerHandler(BaseHTTPRequestHandler):
 
     def send_cors_headers(self):
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Guest-Token")
 
     def extract_guest_token(self, query):
@@ -376,7 +376,7 @@ class MockServerHandler(BaseHTTPRequestHandler):
             self.send_json(payload, status_code=status_code)
             return
 
-        if parsed.path == "/api/guest/disconnect":
+        if parsed.path in ("/api/guest/disconnect", "/api/guest/revoke"):
             status_code, payload = state.disconnect_guest()
             self.send_json(payload, status_code=status_code)
             return
@@ -400,6 +400,14 @@ class MockServerHandler(BaseHTTPRequestHandler):
             self.send_json(state.to_dict())
             return
 
+        self.send_error(404, "Not Found")
+
+    def do_DELETE(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/guest/session":
+            status_code, payload = state.disconnect_guest()
+            self.send_json(payload, status_code=status_code)
+            return
         self.send_error(404, "Not Found")
 
     def send_json(self, data, status_code=200):

@@ -453,9 +453,15 @@ button:disabled {
   border-color: var(--danger-border);
 }
 
-/* Conditional Voice Card */
-.voice-remote-card[hidden] {
-  display: none;
+/* Permanent Voice Card on /remote */
+.voice-remote-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.voice-remote-card .card-top {
+  margin-bottom: 0;
 }
 
 .voice-tag {
@@ -463,6 +469,7 @@ button:disabled {
   font-weight: 600;
   color: var(--ink-secondary);
   background-color: var(--bg-muted);
+  border: 1px solid rgba(0, 0, 0, 0.05);
   padding: 2px 8px;
   border-radius: 6px;
 }
@@ -474,8 +481,8 @@ button:disabled {
 }
 
 .remote-mic-btn {
-  width: 54px;
-  height: 54px;
+  width: 56px;
+  height: 56px;
   border-radius: 999px;
   flex-shrink: 0;
   display: inline-flex;
@@ -484,7 +491,7 @@ button:disabled {
   background-color: var(--bg-muted);
   border: 1px solid rgba(0, 0, 0, 0.08);
   color: var(--ink-primary);
-  transition: transform 0.14s var(--spring), background-color 0.2s ease, color 0.2s ease;
+  transition: transform 0.14s var(--spring), background-color 0.2s ease, color 0.2s ease, box-shadow 0.24s ease;
 }
 
 .remote-mic-btn:active:not(:disabled) {
@@ -495,6 +502,8 @@ button:disabled {
   background-color: var(--accent);
   border-color: var(--accent);
   color: #FFFFFF;
+  box-shadow: 0 0 0 6px rgba(168, 74, 40, 0.14);
+  animation: voiceBreath 1.8s ease-in-out infinite;
 }
 
 .mic-svg {
@@ -530,6 +539,11 @@ button:disabled {
 .voice-eq-bars span:nth-child(3) { animation-delay: 0.28s; }
 .voice-eq-bars span:nth-child(4) { animation-delay: 0.42s; }
 
+@keyframes voiceBreath {
+  0%, 100% { box-shadow: 0 0 0 4px rgba(168, 74, 40, 0.14); }
+  50% { box-shadow: 0 0 0 10px rgba(168, 74, 40, 0.06); }
+}
+
 @keyframes eqPulse {
   0%, 100% { transform: scaleY(0.35); opacity: 0.75; }
   50% { transform: scaleY(1); opacity: 1; }
@@ -538,6 +552,9 @@ button:disabled {
 .remote-voice-copy {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .remote-voice-status {
@@ -553,6 +570,44 @@ button:disabled {
 
 .remote-voice-transcript[hidden] {
   display: none;
+}
+
+.remote-voice-note {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--warn-text);
+  line-height: 1.35;
+}
+
+.remote-voice-note[hidden] {
+  display: none;
+}
+
+.voice-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.voice-chip {
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background-color: var(--bg-muted);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  color: #374151;
+  font-size: 0.75rem;
+  font-weight: 500;
+  transition: background-color 0.16s ease, transform 0.12s ease;
+}
+
+.voice-chip:hover:not(:disabled) {
+  background-color: #E5E7EB;
+  color: var(--ink-primary);
+}
+
+.voice-chip:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 /* Stage 3: Expired */

@@ -39,7 +39,9 @@
   const remoteVoiceTag = $('remoteVoiceTag');
   const remoteVoiceStatus = $('remoteVoiceStatus');
   const remoteVoiceTranscript = $('remoteVoiceTranscript');
+  const remoteVoiceNote = $('remoteVoiceNote');
 
+  const expiredTitleEl = $('expiredTitle');
   const expiredMessageEl = $('expiredMessage');
   const btnRemoteRejoin = $('btnRemoteRejoin');
 
@@ -66,8 +68,12 @@
   }
 
   function setControlsDisabled(disabled) {
+    const lockAll = Boolean(disabled);
     [btnAuto, btnOpen, btnClose, btnRemoteVoice].forEach(btn => {
-      if (btn) btn.disabled = Boolean(disabled);
+      if (btn) btn.disabled = lockAll;
+    });
+    document.querySelectorAll('.voice-chip').forEach(chip => {
+      chip.disabled = lockAll;
     });
   }
 
@@ -108,7 +114,7 @@
     if (voiceCtrl) voiceCtrl.stop();
   }
 
-  function enterExpiredStage(displayName) {
+  function enterExpiredStage(displayName, reason) {
     if (isExpired) return;
     isExpired = true;
     stopSessionTimers();
@@ -116,8 +122,13 @@
     sessionStorage.removeItem(STORAGE_TOKEN_KEY);
     guestToken = '';
     const who = displayName || guestName || 'Tamu';
+    if (expiredTitleEl) {
+      expiredTitleEl.textContent = reason === 'revoked' ? 'Sesi telah diakhiri' : 'Waktu Sesi Habis';
+    }
     if (expiredMessageEl) {
-      expiredMessageEl.textContent = `Terima kasih sudah mencoba Rumah Joglo, ${who}!`;
+      expiredMessageEl.textContent = reason === 'revoked'
+        ? `Kendali jarak jauh telah diputuskan. Terima kasih sudah mencoba Rumah Joglo, ${who}!`
+        : `Terima kasih sudah mencoba Rumah Joglo, ${who}!`;
     }
     showStage('expired');
   }
@@ -128,7 +139,7 @@
     if (timerText) timerText.textContent = formatMmSs(remSec);
     if (timerPill) timerPill.classList.toggle('is-warning', remSec > 0 && remSec < 60);
     if (remSec <= 0) {
-      enterExpiredStage(guestName);
+      enterExpiredStage(guestName, 'timeout');
     }
   }
 
@@ -179,7 +190,7 @@
         headers: { 'X-Guest-Token': guestToken },
       });
       if (res.status === 401 || res.status === 403 || (res.data && res.data.guestAuthorized === false)) {
-        enterExpiredStage(guestName);
+        enterExpiredStage(guestName, 'revoked');
         return;
       }
       if (res.ok && res.data) {
@@ -205,7 +216,7 @@
         headers: { 'X-Guest-Token': guestToken },
       });
       if (res.status === 401 || res.status === 403) {
-        enterExpiredStage(guestName);
+        enterExpiredStage(guestName, 'revoked');
         return;
       }
       if (res.status === 429) {
@@ -309,65 +320,112 @@
     });
   }
 
-  // Conditional Voice Control (only on Secure Context + supported browser)
-  if (remoteVoiceCard && window.JogloVoice && window.JogloVoice.isRemoteVoiceAllowed()) {
+  function showRemoteVoiceNote(message) {
+    if (!remoteVoiceNote) return;
+    if (message) {
+      remoteVoiceNote.textContent = message;
+      remoteVoiceNote.hidden = false;
+    } else {
+      remoteVoiceNote.hidden = true;
+    }
+  }
+
+  function handleRemoteVoicePhrase(phrase) {
+    if (isExpired || !guestToken) return;
+    const clean = String(phrase || '').trim();
+    if (!clean) return;
+    showRemoteVoiceNote('');
+    if (remoteVoiceTranscript) {
+      remoteVoiceTranscript.textContent = `"${clean}"`;
+      remoteVoiceTranscript.hidden = false;
+    }
+    const parsed = window.JogloVoice ? window.JogloVoice.parseCommand(clean) : null;
+    if (!parsed) {
+      if (remoteVoiceStatus) remoteVoiceStatus.textContent = 'Perintah tidak dikenali';
+      showFeedback('Ucapkan "Buka pintu", "Tutup pintu", atau "Buka sebentar".', 'warn');
+      return;
+    }
+    if (remoteVoiceStatus) remoteVoiceStatus.textContent = parsed.label;
+    sendGuestDoor(parsed.action);
+  }
+
+  // Always show Kontrol Suara card on /remote; explain clearly on non-HTTPS HTTP origins
+  if (remoteVoiceCard) {
     remoteVoiceCard.hidden = false;
-    voiceCtrl = window.JogloVoice.createController({
-      onStart: () => {
-        if (btnRemoteVoice) {
-          btnRemoteVoice.classList.add('is-listening');
-          btnRemoteVoice.setAttribute('aria-pressed', 'true');
-        }
-        if (remoteVoiceTag) remoteVoiceTag.textContent = 'Aktif';
-        if (remoteVoiceStatus) remoteVoiceStatus.textContent = 'Mendengarkan...';
-        if (remoteVoiceTranscript) remoteVoiceTranscript.hidden = true;
-      },
-      onTranscript: text => {
-        if (remoteVoiceTranscript) {
-          remoteVoiceTranscript.textContent = `"${text}"`;
-          remoteVoiceTranscript.hidden = false;
-        }
-      },
-      onCommand: (parsed, rawText) => {
-        if (remoteVoiceTranscript) {
-          remoteVoiceTranscript.textContent = `"${rawText}"`;
-          remoteVoiceTranscript.hidden = false;
-        }
-        if (!parsed) {
-          if (remoteVoiceStatus) remoteVoiceStatus.textContent = 'Perintah tidak dikenali';
-          showFeedback('Ucapkan "Buka pintu", "Tutup pintu", atau "Buka sebentar".', 'warn');
-          return;
-        }
-        if (remoteVoiceStatus) remoteVoiceStatus.textContent = parsed.label;
-        sendGuestDoor(parsed.action);
-      },
-      onError: msg => {
-        if (btnRemoteVoice) {
-          btnRemoteVoice.classList.remove('is-listening');
-          btnRemoteVoice.setAttribute('aria-pressed', 'false');
-        }
-        if (remoteVoiceTag) remoteVoiceTag.textContent = 'id-ID';
-        if (remoteVoiceStatus) remoteVoiceStatus.textContent = msg;
-      },
-      onEnd: hadResult => {
-        if (btnRemoteVoice) {
-          btnRemoteVoice.classList.remove('is-listening');
-          btnRemoteVoice.setAttribute('aria-pressed', 'false');
-        }
-        if (remoteVoiceTag) remoteVoiceTag.textContent = 'id-ID';
-        if (!hadResult && remoteVoiceStatus && remoteVoiceStatus.textContent === 'Mendengarkan...') {
-          remoteVoiceStatus.textContent = 'Ketuk & ucapkan perintah pintu';
-        }
-      },
-    });
+    const secureOk = Boolean(window.isSecureContext);
+    const speechSupported = Boolean(window.JogloVoice && window.JogloVoice.isSupported());
+
+    if (!secureOk) {
+      if (remoteVoiceTag) remoteVoiceTag.textContent = 'Perlu HTTPS';
+      showRemoteVoiceNote('Kontrol suara membutuhkan koneksi HTTPS');
+    } else if (!speechSupported) {
+      if (remoteVoiceTag) remoteVoiceTag.textContent = 'Tidak didukung';
+    }
+
+    if (secureOk && speechSupported) {
+      voiceCtrl = window.JogloVoice.createController({
+        onStart: () => {
+          showRemoteVoiceNote('');
+          if (btnRemoteVoice) {
+            btnRemoteVoice.classList.add('is-listening');
+            btnRemoteVoice.setAttribute('aria-pressed', 'true');
+          }
+          if (remoteVoiceTag) remoteVoiceTag.textContent = 'Aktif';
+          if (remoteVoiceStatus) remoteVoiceStatus.textContent = 'Mendengarkan...';
+          if (remoteVoiceTranscript) remoteVoiceTranscript.hidden = true;
+        },
+        onTranscript: text => {
+          if (remoteVoiceTranscript) {
+            remoteVoiceTranscript.textContent = `"${text}"`;
+            remoteVoiceTranscript.hidden = false;
+          }
+        },
+        onCommand: (_parsed, rawText) => {
+          handleRemoteVoicePhrase(rawText);
+        },
+        onError: msg => {
+          if (btnRemoteVoice) {
+            btnRemoteVoice.classList.remove('is-listening');
+            btnRemoteVoice.setAttribute('aria-pressed', 'false');
+          }
+          if (remoteVoiceTag) remoteVoiceTag.textContent = 'id-ID';
+          if (remoteVoiceStatus) remoteVoiceStatus.textContent = msg;
+        },
+        onEnd: hadResult => {
+          if (btnRemoteVoice) {
+            btnRemoteVoice.classList.remove('is-listening');
+            btnRemoteVoice.setAttribute('aria-pressed', 'false');
+          }
+          if (remoteVoiceTag) remoteVoiceTag.textContent = 'id-ID';
+          if (!hadResult && remoteVoiceStatus && remoteVoiceStatus.textContent === 'Mendengarkan...') {
+            remoteVoiceStatus.textContent = 'Ketuk & ucapkan perintah pintu';
+          }
+        },
+      });
+    }
 
     if (btnRemoteVoice) {
       btnRemoteVoice.addEventListener('click', () => {
         if (isExpired) return;
-        voiceCtrl.start();
+        if (!window.isSecureContext) {
+          if (remoteVoiceStatus) remoteVoiceStatus.textContent = 'Mikrofon diblokir di HTTP';
+          showRemoteVoiceNote('Kontrol suara membutuhkan koneksi HTTPS');
+          return;
+        }
+        if (!window.JogloVoice || !window.JogloVoice.isSupported()) {
+          showRemoteVoiceNote('Browser ini tidak mendukung Web Speech API');
+          return;
+        }
+        if (voiceCtrl) voiceCtrl.start();
       });
     }
   }
+
+  document.querySelectorAll('.voice-chip[data-voice-phrase]').forEach(chip => {
+    chip.addEventListener('click', () => {
+      handleRemoteVoicePhrase(chip.getAttribute('data-voice-phrase') || '');
+    });
+  });
 
   // Resume existing session on page reload if token is still valid on server
   (async () => {

@@ -1611,6 +1611,7 @@
   const remoteQrUrl = $('remoteQrUrl');
   const guestEmptyText = $('guestEmptyText');
   const guestActiveBar = $('guestActiveBar');
+  const guestInitialsAvatar = $('guestInitialsAvatar');
   const guestActiveName = $('guestActiveName');
   const guestCountdown = $('guestCountdown');
   const btnGuestDisconnect = $('btnGuestDisconnect');
@@ -1634,8 +1635,12 @@
   function renderGuestStatus(guest) {
     if (!guestEmptyText || !guestActiveBar || !guestActiveName || !guestCountdown) return;
     if (guest && guest.active && guest.name) {
+      const cleanName = String(guest.name).trim();
       guestDeadlineMs = Date.now() + Math.max(0, Number(guest.remainingSec) || 0) * 1000;
-      guestActiveName.textContent = guest.name;
+      if (guestInitialsAvatar) {
+        guestInitialsAvatar.textContent = cleanName ? cleanName.charAt(0).toUpperCase() : '?';
+      }
+      guestActiveName.textContent = cleanName;
       guestEmptyText.hidden = true;
       guestActiveBar.hidden = false;
       updateGuestCountdownTick();
@@ -1666,15 +1671,28 @@
   if (btnGuestDisconnect) {
     btnGuestDisconnect.addEventListener('click', async () => {
       hapticTap();
+      abortActivePoll();
+      const myVersion = ++stateVersion;
+      const defaultLabel = 'Putuskan';
       btnGuestDisconnect.disabled = true;
+      btnGuestDisconnect.textContent = 'Memutus...';
       try {
-        await fetchJson('/api/guest/disconnect', null, { method: 'POST' });
-        renderGuestStatus({ active: false, name: '', remainingSec: 0 });
-        triggerGuideReaction('Sesi tamu telah diputuskan oleh penjaga.');
-      } catch (_err) {
-        showConnectionBanner('Gagal memutus sesi tamu.', true);
+        await fetchJson('/api/guest/revoke', null, { method: 'POST' });
+        if (myVersion === stateVersion) {
+          renderGuestStatus({ active: false, name: '', remainingSec: 0 });
+          triggerGuideReaction('Sesi tamu telah diputuskan oleh penjaga.');
+        }
+      } catch (err) {
+        console.error('[guest revoke]', err);
+        if (myVersion === stateVersion) {
+          showConnectionBanner('Gagal memutus sesi tamu. Coba lagi.', true);
+        }
       } finally {
         btnGuestDisconnect.disabled = false;
+        btnGuestDisconnect.textContent = defaultLabel;
+        if (myVersion === stateVersion) {
+          schedulePoll(CONFIG.POLL_INTERVAL_MS);
+        }
       }
     });
   }

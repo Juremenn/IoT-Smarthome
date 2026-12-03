@@ -2,7 +2,7 @@
 header("Content-Type: application/json; charset=utf-8");
 header("Cache-Control: no-store, no-cache, must-revalidate");
 header("Access-Control-Allow-Origin: *");
-header("Access-Control-Allow-Methods: GET, POST, OPTIONS");
+header("Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS");
 header("Access-Control-Allow-Headers: Content-Type, X-Guest-Token");
 
 if (($_SERVER["REQUEST_METHOD"] ?? "GET") === "OPTIONS") {
@@ -68,8 +68,9 @@ function withGuestLock($gFile, $callback) {
     }
 
     $result = $callback($session, $now);
-    $newSession = $result["session"] ?? $session;
+    $newSession = array_key_exists("session", $result) ? $result["session"] : $session;
     if ($newSession === null) {
+        rewind($fp);
         ftruncate($fp, 0);
     } else {
         rewind($fp);
@@ -142,11 +143,17 @@ if (strpos($uri, "/api/guest/start") !== false && ($_SERVER["REQUEST_METHOD"] ??
     sendJson($res["status"], $res["payload"]);
 }
 
-if (strpos($uri, "/api/guest/disconnect") !== false && ($_SERVER["REQUEST_METHOD"] ?? "GET") === "POST") {
+$method = $_SERVER["REQUEST_METHOD"] ?? "GET";
+$isRevokeRequest = (
+    ($method === "POST" && (strpos($uri, "/api/guest/disconnect") !== false || strpos($uri, "/api/guest/revoke") !== false)) ||
+    ($method === "DELETE" && strpos($uri, "/api/guest/session") !== false)
+);
+
+if ($isRevokeRequest) {
     withGuestLock($gFile, function () {
         return ["session" => null];
     });
-    sendJson(200, ["ok" => true]);
+    sendJson(200, ["ok" => true, "guest" => ["active" => false, "name" => "", "remainingSec" => 0]]);
 }
 
 $guestToken = extractGuestToken();
