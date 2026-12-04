@@ -558,7 +558,7 @@
 
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 18000);
+      const timer = setTimeout(() => controller.abort(), 25000);
       let res;
       try {
         res = await apiRequest('/api/ai/chat', {

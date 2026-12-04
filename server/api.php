@@ -287,7 +287,9 @@ function httpPostJson($url, $payload, $headers, $timeoutSec = 12) {
     ]);
     $fp = @fopen($url, "rb", false, $ctx);
     if (!$fp) {
-        return ["body" => false, "status" => 0, "error" => "stream_http_failed"];
+        $lastErr = error_get_last();
+        $errDetail = is_array($lastErr) && !empty($lastErr["message"]) ? $lastErr["message"] : "stream_http_failed";
+        return ["body" => false, "status" => 0, "error" => $errDetail];
     }
     $meta = stream_get_meta_data($fp);
     $resp = stream_get_contents($fp);
@@ -348,7 +350,7 @@ function httpGetJson($url, $headers, $timeoutSec = 8) {
 function discoverGeminiFlashModels($apiKey) {
     $res = httpGetJson("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100", [
         "x-goog-api-key: " . $apiKey,
-    ], 8);
+    ], 10);
     if ($res["body"] === false || $res["status"] < 200 || $res["status"] >= 300) {
         return [];
     }
@@ -357,7 +359,8 @@ function discoverGeminiFlashModels($apiKey) {
     if (!is_array($list)) {
         return [];
     }
-    $found = [];
+    $preferred = [];
+    $others = [];
     foreach ($list as $item) {
         $name = (string)($item["name"] ?? "");
         $methods = $item["supportedGenerationMethods"] ?? [];
@@ -371,13 +374,18 @@ function discoverGeminiFlashModels($apiKey) {
         if (strpos($low, "gemini") === false || strpos($low, "flash") === false) {
             continue;
         }
-        if (preg_match('/(image|tts|audio|embedding|robotics|computer-use|live|native)/i', $low)) {
+        if (preg_match('/(image|tts|audio|embedding|robotics|computer-use|live|native|thinking|exp|001|002|2\.0)/i', $low)) {
             continue;
         }
-        $found[] = $name;
+        if (strpos($low, "lite") !== false) {
+            $others[] = $name;
+        } else {
+            $preferred[] = $name;
+        }
     }
-    rsort($found, SORT_NATURAL);
-    return array_slice($found, 0, 5);
+    rsort($preferred, SORT_NATURAL);
+    rsort($others, SORT_NATURAL);
+    return array_slice(array_values(array_unique(array_merge($preferred, $others))), 0, 6);
 }
 
 function callGeminiKirana($userMessage, $telemetry) {
@@ -392,22 +400,23 @@ function callGeminiKirana($userMessage, $telemetry) {
         $cachedModel = trim((string)@file_get_contents($cacheFile));
     }
 
-    $primaryModel = readConfigEnv("GEMINI_MODEL", "gemini-3.8-flash");
-    $initialCandidates = array_values(array_unique(array_filter([
-        $cachedModel,
-        "gemini-3.8-flash",
-        $primaryModel,
-        "gemini-3.5-flash",
-        "gemini-3-flash-preview",
-        "gemini-2.5-flash",
-    ])));
+    $primaryModel = readConfigEnv("GEMINI_MODEL", "");
+    $discoveredModels = [];
+    if ($cachedModel === "") {
+        $discoveredModels = discoverGeminiFlashModels($apiKey);
+    }
+
+    $queue = array_values(array_unique(array_filter(array_merge(
+        [$cachedModel],
+        $discoveredModels,
+        [$primaryModel, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"]
+    ))));
     $systemPrompt = buildKiranaSystemPrompt($telemetry);
 
     $lastHttp = 0;
     $lastDetail = "";
     $tried = [];
-    $queue = $initialCandidates;
-    $discovered = false;
+    $didRetryDiscover = !empty($discoveredModels);
 
     while (!empty($queue)) {
         $model = array_shift($queue);
@@ -416,19 +425,11 @@ function callGeminiKirana($userMessage, $telemetry) {
         }
         $tried[$model] = true;
 
-        $payload = json_encode([
-            "system_instruction" => [
-                "parts" => [["text" => $systemPrompt]],
-            ],
-            "contents" => [
-                [
-                    "role" => "user",
-                    "parts" => [["text" => $userMessage]],
-                ],
-            ],
-            "generationConfig" => [
+        $useThinkingZero = (strpos($model, "2.5") !== false);
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $genConfig = [
                 "temperature" => 0.6,
-                "maxOutputTokens" => 512,
+                "maxOutputTokens" => 320,
                 "responseMimeType" => "application/json",
                 "responseSchema" => [
                     "type" => "OBJECT",
@@ -441,80 +442,105 @@ function callGeminiKirana($userMessage, $telemetry) {
                     ],
                     "required" => ["reply", "action"],
                 ],
-            ],
-        ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+            ];
+            if ($useThinkingZero && $attempt === 0) {
+                $genConfig["thinkingConfig"] = ["thinkingBudget" => 0];
+            }
 
-        $url = "https://generativelanguage.googleapis.com/v1beta/models/" . rawurlencode($model) . ":generateContent";
-        $res = httpPostJson($url, $payload, [
-            "Content-Type: application/json",
-            "x-goog-api-key: " . $apiKey,
-        ], 10);
+            $payload = json_encode([
+                "system_instruction" => [
+                    "parts" => [["text" => $systemPrompt]],
+                ],
+                "contents" => [
+                    [
+                        "role" => "user",
+                        "parts" => [["text" => $userMessage]],
+                    ],
+                ],
+                "generationConfig" => $genConfig,
+            ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 
-        $resp = $res["body"];
-        $httpCode = (int)$res["status"];
-        $lastHttp = $httpCode;
-        $lastDetail = (string)($res["error"] ?? "");
+            $url = "https://generativelanguage.googleapis.com/v1beta/models/" . rawurlencode($model) . ":generateContent";
+            $res = httpPostJson($url, $payload, [
+                "Content-Type: application/json",
+                "x-goog-api-key: " . $apiKey,
+            ], 20);
 
-        if ($resp === false || $httpCode === 404 || $httpCode === 429 || $httpCode === 503) {
-            if (is_string($resp) && $resp !== "") {
-                $errJson = json_decode($resp, true);
+            $resp = $res["body"];
+            $httpCode = (int)$res["status"];
+            $lastHttp = $httpCode;
+            $lastDetail = (string)($res["error"] ?? "");
+
+            if ($resp === false || $httpCode === 404 || $httpCode === 429 || $httpCode === 503) {
+                if (is_string($resp) && $resp !== "") {
+                    $errJson = json_decode($resp, true);
+                    if (is_array($errJson) && !empty($errJson["error"]["message"])) {
+                        $lastDetail = (string)$errJson["error"]["message"];
+                    }
+                }
+                if ($cachedModel !== "" && $model === $cachedModel) {
+                    @unlink($cacheFile);
+                }
+                if (!$didRetryDiscover) {
+                    $didRetryDiscover = true;
+                    foreach (discoverGeminiFlashModels($apiKey) as $dm) {
+                        if (!isset($tried[$dm])) {
+                            $queue[] = $dm;
+                        }
+                    }
+                }
+                break;
+            }
+
+            if ($httpCode < 200 || $httpCode >= 300) {
+                $errJson = json_decode((string)$resp, true);
                 if (is_array($errJson) && !empty($errJson["error"]["message"])) {
                     $lastDetail = (string)$errJson["error"]["message"];
                 }
+                if (stripos($lastDetail, "API key") !== false) {
+                    $queue = [];
+                    break;
+                }
+                if ($httpCode === 400 && $useThinkingZero && $attempt === 0) {
+                    continue;
+                }
+                break;
             }
-            if (empty($queue) && !$discovered && $httpCode === 404) {
-                $discovered = true;
-                foreach (discoverGeminiFlashModels($apiKey) as $dm) {
-                    if (!isset($tried[$dm])) {
-                        $queue[] = $dm;
+
+            $decoded = json_decode((string)$resp, true);
+            $parts = $decoded["candidates"][0]["content"]["parts"] ?? [];
+            $rawText = "";
+            if (is_array($parts)) {
+                foreach ($parts as $part) {
+                    if (!empty($part["thought"])) {
+                        continue;
+                    }
+                    if (isset($part["text"]) && is_string($part["text"]) && trim($part["text"]) !== "") {
+                        $rawText = $part["text"];
+                        break;
                     }
                 }
             }
-            continue;
-        }
-        if ($httpCode < 200 || $httpCode >= 300) {
-            $errJson = json_decode((string)$resp, true);
-            if (is_array($errJson) && !empty($errJson["error"]["message"])) {
-                $lastDetail = (string)$errJson["error"]["message"];
+            $parsed = is_string($rawText) ? json_decode($rawText, true) : null;
+            if (!is_array($parsed) && is_string($rawText) && preg_match('/\{.*\}/s', $rawText, $m)) {
+                $parsed = json_decode($m[0], true);
             }
-            if (stripos($lastDetail, "API key") !== false) {
-                break;
-            }
-            continue;
-        }
-
-        $decoded = json_decode((string)$resp, true);
-        $parts = $decoded["candidates"][0]["content"]["parts"] ?? [];
-        $rawText = "";
-        if (is_array($parts)) {
-            foreach ($parts as $part) {
-                if (!empty($part["thought"])) {
-                    continue;
+            if (is_array($parsed) && isset($parsed["reply"])) {
+                $reply = sanitizeChatReply($parsed["reply"]);
+                $action = strtolower(trim((string)($parsed["action"] ?? "none")));
+                if (!in_array($action, ["none", "open_2s", "open", "close"], true)) {
+                    $action = "none";
                 }
-                if (isset($part["text"]) && is_string($part["text"]) && trim($part["text"]) !== "") {
-                    $rawText = $part["text"];
-                    break;
+                if ($reply !== "") {
+                    @file_put_contents($cacheFile, $model);
+                    return ["ok" => true, "reply" => $reply, "action" => $action, "model" => $model];
                 }
             }
-        }
-        $parsed = is_string($rawText) ? json_decode($rawText, true) : null;
-        if (!is_array($parsed) && is_string($rawText) && preg_match('/\{.*\}/s', $rawText, $m)) {
-            $parsed = json_decode($m[0], true);
-        }
-        if (is_array($parsed) && isset($parsed["reply"])) {
-            $reply = sanitizeChatReply($parsed["reply"]);
-            $action = strtolower(trim((string)($parsed["action"] ?? "none")));
-            if (!in_array($action, ["none", "open_2s", "open", "close"], true)) {
-                $action = "none";
-            }
-            if ($reply !== "") {
-                @file_put_contents($cacheFile, $model);
-                return ["ok" => true, "reply" => $reply, "action" => $action];
-            }
+            break;
         }
     }
 
-    $shortDetail = trim(preg_replace('/\s+/', ' ', substr($lastDetail, 0, 120)));
+    $shortDetail = trim(preg_replace('/\s+/', ' ', substr($lastDetail, 0, 140)));
     if (stripos($shortDetail, "API key") !== false) {
         $msg = "API Key Gemini di /var/www/html/.env tidak valid.";
     } elseif ($lastHttp === 429) {
