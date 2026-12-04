@@ -61,6 +61,8 @@ def main():
     base = f"http://127.0.0.1:{port}"
     env = os.environ.copy()
     env["ADMIN_PIN"] = "202607"
+    env["GEMINI_MOCK_MODE"] = "1"
+    env["DISABLE_EDGE_TTS"] = "1"
     proc = subprocess.Popen(
         [sys.executable, "tools/dev_server.py", str(port)],
         stdout=subprocess.PIPE,
@@ -98,6 +100,7 @@ def main():
             ("POST", "/api/guest/disconnect"),
             ("DELETE", "/api/guest/session"),
             ("POST", "/api/simulator/update"),
+            ("POST", "/api/ai/chat"),
         ]:
             st, _, err = req_json(anon_opener, base, method, ep, {} if method == "POST" else None)
             assert st == 403, f"Expected 403 for anonymous {method} {ep}, got {st}"
@@ -116,12 +119,16 @@ def main():
         st, _, _ = req_json(guest_opener, base, "POST", "/api/guest/revoke", {}, headers={"X-Guest-Token": g_token})
         assert st == 403
 
-        # Guest CAN control door & hits 2s cooldown (429)
+        # Guest CAN control door & hits 2s cooldown (429), and AI chat enforces same cooldown
         st, _, _ = req_json(guest_opener, base, "GET", "/api/door?action=auto", headers={"X-Guest-Token": g_token})
         assert st == 200
         st, _, cool = req_json(guest_opener, base, "GET", "/api/door?action=open", headers={"X-Guest-Token": g_token})
         assert st == 429 and cool["error"] == "cooldown"
-        print(" [PASS] Guest XSS sanitized, admin endpoints 403 for guest, door cooldown 429")
+        st, _, ai_q = req_json(guest_opener, base, "POST", "/api/ai/chat", {"message": "Berapa suhu sekarang?"}, headers={"X-Guest-Token": g_token})
+        assert st == 200 and ai_q["ok"] is True and ai_q["action"] == "none" and "28.4" in ai_q["reply"]
+        st, _, ai_cool = req_json(guest_opener, base, "POST", "/api/ai/chat", {"message": "Buka pintu sekarang"}, headers={"X-Guest-Token": g_token})
+        assert st == 429 and ai_cool["error"] == "cooldown"
+        print(" [PASS] Guest XSS sanitized, admin endpoints 403 for guest, door & AI chat cooldown 429")
 
         # 5. Admin Login sets HttpOnly SameSite=Lax Max-Age=43200 cookie & unlocks / and admin APIs
         st, hdrs, login_ok = req_json(admin_opener, base, "POST", "/api/admin/login", {"pin": "202607"})
@@ -136,9 +143,14 @@ def main():
         st, hdrs, _ = req_json(admin_opener, base, "GET", "/stand-login")
         assert st == 302 and hdrs.get("Location") == "/"
 
-        # Logged-in admin CAN toggle flame logic, control 2 lamps individually/all & revoke guest session
+        # Logged-in admin CAN toggle flame logic, control 2 lamps, use AI chat door action & revoke guest session
         st, _, _ = req_json(admin_opener, base, "GET", "/api/flame?toggle_logic=1")
         assert st == 200
+        st, _, ai_open = req_json(admin_opener, base, "POST", "/api/ai/chat", {"message": "Tolong buka pintu"})
+        assert st == 200 and ai_open["ok"] is True and ai_open["action"] == "open" and ai_open["actionExecuted"] is True
+        assert ai_open["status"]["door"] == "TERBUKA"
+        st, _, ai_close = req_json(admin_opener, base, "POST", "/api/ai/chat", {"message": "Tutup pintunya ya"})
+        assert st == 200 and ai_close["action"] == "close" and ai_close["status"]["door"] == "TERTUTUP"
         st, _, l2 = req_json(admin_opener, base, "GET", "/api/lamp?id=2&action=on")
         assert st == 200 and l2["lamps"] == [False, True] and l2["lampMask"] == 2
         assert l2["lampPins"] == [18, 19]

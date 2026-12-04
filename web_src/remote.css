@@ -723,6 +723,11 @@ button:disabled {
   animation: voiceGlowOuter 1.7s ease-in-out 0.28s infinite;
 }
 
+.remote-mic-btn.is-thinking {
+  background-color: #B45309;
+  box-shadow: 0 6px 18px rgba(180, 83, 9, 0.30);
+}
+
 .remote-mic-btn.is-success {
   background-color: #15803D;
   box-shadow: 0 6px 16px rgba(21, 128, 61, 0.28);
@@ -730,11 +735,16 @@ button:disabled {
 }
 
 .mic-svg,
-.check-svg {
+.check-svg,
+.voice-think-dots {
   position: absolute;
+  transition: opacity 0.18s ease, transform 0.22s var(--spring);
+}
+
+.mic-svg,
+.check-svg {
   width: 23px;
   height: 23px;
-  transition: opacity 0.18s ease, transform 0.22s var(--spring);
 }
 
 .mic-svg {
@@ -742,12 +752,45 @@ button:disabled {
   transform: scale(1);
 }
 
-.check-svg {
+.voice-think-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  transform: scale(0.7);
+}
+
+.voice-think-dots span {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background-color: #FFFFFF;
+}
+
+.remote-mic-btn.is-thinking .mic-svg,
+.remote-mic-btn.is-success .mic-svg {
   opacity: 0;
   transform: scale(0.6);
 }
 
-.remote-mic-btn.is-success .mic-svg {
+.remote-mic-btn.is-thinking .voice-think-dots {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.remote-mic-btn.is-thinking .voice-think-dots span {
+  animation: thinkBounce 0.9s ease-in-out infinite;
+}
+
+.remote-mic-btn.is-thinking .voice-think-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.remote-mic-btn.is-thinking .voice-think-dots span:nth-child(3) {
+  animation-delay: 0.30s;
+}
+
+.check-svg {
   opacity: 0;
   transform: scale(0.6);
 }
@@ -755,6 +798,17 @@ button:disabled {
 .remote-mic-btn.is-success .check-svg {
   opacity: 1;
   transform: scale(1);
+}
+
+@keyframes thinkBounce {
+  0%, 80%, 100% {
+    opacity: 0.45;
+    transform: translate3d(0, 0, 0) scale(0.85);
+  }
+  40% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1.1);
+  }
 }
 
 @keyframes voiceGlowInner {
@@ -855,6 +909,30 @@ button:disabled {
 .voice-inline-wave span:nth-child(3) { animation-delay: 0.24s; }
 .voice-inline-wave span:nth-child(4) { animation-delay: 0.36s; }
 
+.voice-thinking-dots {
+  display: none;
+  align-items: center;
+  gap: 3px;
+  color: #B45309;
+  flex-shrink: 0;
+}
+
+.voice-remote-card.is-thinking .voice-thinking-dots {
+  display: inline-flex;
+}
+
+.voice-thinking-dots span {
+  display: block;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background-color: currentColor;
+  animation: thinkBounce 0.9s ease-in-out infinite;
+}
+
+.voice-thinking-dots span:nth-child(2) { animation-delay: 0.15s; }
+.voice-thinking-dots span:nth-child(3) { animation-delay: 0.30s; }
+
 .remote-voice-transcript {
   font-size: 0.78rem;
   font-weight: 400;
@@ -934,6 +1012,163 @@ button:disabled {
 
 .voice-toast[hidden] {
   display: none;
+}
+
+/* Floating Kirana Dewi AI Reply Banner on /remote */
+.remote-guide-reaction {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 80;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.remote-guide-reaction[hidden] {
+  display: none;
+}
+
+.remote-reaction-card {
+  pointer-events: auto;
+  position: relative;
+  overflow: visible;
+  width: 100%;
+  max-width: 430px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 8px;
+  border-radius: 18px;
+  background-color: #FFFFFF;
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  box-shadow: 0 12px 32px rgba(17, 24, 39, 0.16);
+  animation: stageFadeIn 0.26s var(--spring) both;
+}
+
+.remote-reaction-avatar {
+  flex-shrink: 0;
+  width: 56px;
+  height: 52px;
+  margin-top: -26px;
+  margin-bottom: -10px;
+  margin-left: -4px;
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.remote-mascot-rig {
+  position: relative;
+  height: 76px;
+  aspect-ratio: 213 / 348;
+  will-change: transform;
+}
+
+.remote-mascot-arm,
+.remote-mascot-body {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+
+.remote-mascot-arm {
+  transform-origin: 40% 42%;
+  will-change: transform;
+}
+
+.remote-guide-reaction.is-speaking .remote-mascot-arm {
+  animation: remoteArmSpeak 0.9s ease-in-out infinite;
+}
+
+@keyframes remoteArmSpeak {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(8deg); }
+}
+
+.remote-reaction-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.remote-reaction-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.remote-reaction-name {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.remote-reaction-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 12px;
+  color: var(--accent);
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.remote-guide-reaction.is-speaking .remote-reaction-wave {
+  opacity: 1;
+}
+
+.remote-reaction-wave span {
+  display: block;
+  width: 2px;
+  height: 10px;
+  border-radius: 999px;
+  background-color: currentColor;
+}
+
+.remote-guide-reaction.is-speaking .remote-reaction-wave span {
+  animation: eqPulse 0.68s ease-in-out infinite;
+}
+
+.remote-reaction-wave span:nth-child(2) { height: 12px; animation-delay: 0.14s; }
+.remote-reaction-wave span:nth-child(3) { height: 8px; animation-delay: 0.28s; }
+
+.remote-reaction-text {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #111827;
+  line-height: 1.38;
+}
+
+.remote-reaction-close {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  color: #555B66;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s var(--spring);
+}
+
+.remote-reaction-close:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+  color: #111827;
+}
+
+.remote-reaction-close:active {
+  transform: scale(0.8);
 }
 
 /* Stage 3: Expired */

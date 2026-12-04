@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=17">
+  <link rel="stylesheet" href="/style.css?v=18">
 </head>
 <body>
 
@@ -291,13 +291,16 @@
           </div>
 
           <div class="voice-center">
-            <button type="button" class="voice-mic-btn" id="btnVoiceMic" aria-label="Ketuk untuk memberi perintah suara pintu" aria-pressed="false">
+            <button type="button" class="voice-mic-btn" id="btnVoiceMic" aria-label="Ketuk untuk berbicara dengan Kirana Dewi" aria-pressed="false">
               <svg class="voice-mic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="9" y="2" width="6" height="12" rx="3"/>
                 <path d="M5 10a7 7 0 0 0 14 0"/>
                 <line x1="12" y1="17" x2="12" y2="22"/>
                 <line x1="8" y1="22" x2="16" y2="22"/>
               </svg>
+              <span class="voice-think-dots" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </span>
               <svg class="voice-check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="20 6 9 17 4 12"/>
               </svg>
@@ -308,6 +311,9 @@
                 <p class="voice-status-text" id="voiceStatusText">Ketuk &amp; ucapkan perintah</p>
                 <span class="voice-inline-wave" aria-hidden="true">
                   <span></span><span></span><span></span><span></span>
+                </span>
+                <span class="voice-thinking-dots" aria-hidden="true">
+                  <span></span><span></span><span></span>
                 </span>
               </div>
               <p class="voice-transcript" id="voiceTranscript" aria-live="polite"></p>
@@ -481,7 +487,12 @@
       </div>
     </div>
     <div class="reaction-copy">
-      <span class="reaction-name">Kirana Dewi</span>
+      <div class="reaction-head">
+        <span class="reaction-name">Kirana Dewi</span>
+        <span class="reaction-voice-wave" id="reactionVoiceWave" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </span>
+      </div>
       <p class="reaction-text" id="reactionText"></p>
     </div>
     <button type="button" class="reaction-close-btn" id="btnReactionClose" aria-label="Tutup reaksi pemandu">&times;</button>
@@ -522,9 +533,10 @@
 
 <audio id="audioWelcome" src="/welcome.mp3?v=6" preload="auto"></audio>
 <audio id="audioTour" preload="auto"></audio>
+<audio id="audioKiranaChat" preload="none"></audio>
 <audio id="audioAlarm" src="/alarm.mp3" preload="auto" loop></audio>
-<script src="/qr.js?v=17" defer></script>
-<script src="/voice.js?v=17" defer></script>
-<script src="/app.js?v=17" defer></script>
+<script src="/qr.js?v=18" defer></script>
+<script src="/voice.js?v=18" defer></script>
+<script src="/app.js?v=18" defer></script>
 </body>
 </html>

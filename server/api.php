@@ -162,6 +162,259 @@ function extractGuestToken($isAdmin) {
     return null;
 }
 
+function loadDotEnvConfig() {
+    static $cached = null;
+    if ($cached !== null) {
+        return $cached;
+    }
+    $cached = [];
+    $candidates = [
+        __DIR__ . "/.env",
+        dirname(__DIR__) . "/.env",
+        "/etc/joglo/.env",
+    ];
+    foreach ($candidates as $path) {
+        if (!is_file($path) || !is_readable($path)) {
+            continue;
+        }
+        $lines = @file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        if (!is_array($lines)) {
+            continue;
+        }
+        foreach ($lines as $line) {
+            $trim = trim($line);
+            if ($trim === "" || $trim[0] === "#") {
+                continue;
+            }
+            $eq = strpos($trim, "=");
+            if ($eq === false) {
+                continue;
+            }
+            $k = trim(substr($trim, 0, $eq));
+            $v = trim(substr($trim, $eq + 1));
+            if ($v !== "" && (($v[0] === '"' && substr($v, -1) === '"') || ($v[0] === "'" && substr($v, -1) === "'"))) {
+                $v = substr($v, 1, -1);
+            }
+            if ($k !== "" && !array_key_exists($k, $cached)) {
+                $cached[$k] = $v;
+            }
+        }
+    }
+    return $cached;
+}
+
+function readConfigEnv($key, $default = "") {
+    $val = getenv($key);
+    if ($val !== false && trim((string)$val) !== "") {
+        return trim((string)$val);
+    }
+    $dot = loadDotEnvConfig();
+    if (isset($dot[$key]) && trim((string)$dot[$key]) !== "") {
+        return trim((string)$dot[$key]);
+    }
+    return $default;
+}
+
+function sanitizeChatReply($raw) {
+    $text = str_replace(["\u{2014}", "\u{2013}"], ", ", (string)$raw);
+    $text = preg_replace('/[*_`#>-]+/', '', $text);
+    $text = preg_replace('/[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]/u', '', (string)$text);
+    $text = trim(preg_replace('/\s+/', ' ', (string)$text));
+    return $text;
+}
+
+function buildKiranaSystemPrompt($telemetry) {
+    $door = (string)($telemetry["door"] ?? "TERTUTUP");
+    $flame = !empty($telemetry["flame"]) ? "BAHAYA API TERDETEKSI (evakuasi aktif)" : "Aman";
+    $dist = isset($telemetry["distance"]) ? intval($telemetry["distance"]) : -1;
+    $distStr = $dist > 0 ? ($dist . " cm") : "di luar jangkauan";
+    $tempValid = !empty($telemetry["tempValid"]);
+    $tempStr = $tempValid ? (number_format(floatval($telemetry["temp"] ?? 0), 1) . " C") : "belum terbaca";
+    $humStr = $tempValid ? (number_format(floatval($telemetry["humidity"] ?? 0), 0) . "%") : "belum terbaca";
+    $espStr = !empty($telemetry["espConnected"]) ? "Terhubung" : "Sedang offline";
+
+    return "Kamu adalah Kirana Dewi, pemandu ramah dan hangat untuk Smart Home Miniatur Rumah Joglo khas Jawa Tengah. "
+        . "Gunakan bahasa Indonesia yang santai, sopan, dan sesekali sentuhan halus bahasa Jawa seperti Sugeng rawuh, Monggo, atau Matur nuwun. "
+        . "Kondisi sensor real-time saat ini: "
+        . "Koneksi ESP32: {$espStr}; "
+        . "Status Pintu Servo SG90: {$door}; "
+        . "Sensor Api: {$flame}; "
+        . "Jarak Ultrasonik HC-SR04: {$distStr} (otomatis buka jika <= 10 cm); "
+        . "Suhu ruangan DHT11: {$tempStr}; Kelembapan udara: {$humStr}. "
+        . "Aturan ketat: "
+        . "1) Jawab singkat, natural, dan padat, maksimal 2 sampai 3 kalimat agar enak didengar saat dibacakan suara. "
+        . "2) Dilarang menggunakan markdown, bullet, nomor daftar, tanda bintang, emoji, atau tanda em dash. "
+        . "3) Jangan pernah mengarang fitur yang tidak ada. Tegaskan dengan ramah bahwa miniatur ini tidak memiliki lampu LED untuk kontrol suara; fitur utamanya adalah pintu servo SG90, sensor api evakuasi, ultrasonik, suhu dan kelembapan DHT11, serta layar OLED. "
+        . "4) Kembalikan HANYA JSON valid dengan format {\"reply\":\"teks jawaban\",\"action\":\"none\"|\"open_2s\"|\"open\"|\"close\"}. "
+        . "Gunakan action \"open_2s\" jika pengguna minta buka pintu sebentar atau 2 detik, \"open\" untuk buka pintu terus, \"close\" untuk tutup atau kunci pintu, dan \"none\" jika hanya mengobrol atau menanyakan kondisi sensor.";
+}
+
+function callGeminiKirana($userMessage, $telemetry) {
+    $apiKey = readConfigEnv("GEMINI_API_KEY", "");
+    if ($apiKey === "" || $apiKey === "your_gemini_api_key_here") {
+        return ["ok" => false, "status" => 503, "error" => "ai_not_configured", "message" => "GEMINI_API_KEY belum diatur di file .env server."];
+    }
+
+    $primaryModel = readConfigEnv("GEMINI_MODEL", "gemini-2.5-flash");
+    $models = array_values(array_unique([$primaryModel, "gemini-2.5-flash", "gemini-2.0-flash"]));
+    $systemPrompt = buildKiranaSystemPrompt($telemetry);
+
+    $bodyArr = [
+        "system_instruction" => [
+            "parts" => [["text" => $systemPrompt]],
+        ],
+        "contents" => [
+            [
+                "role" => "user",
+                "parts" => [["text" => $userMessage]],
+            ],
+        ],
+        "generationConfig" => [
+            "temperature" => 0.6,
+            "maxOutputTokens" => 240,
+            "responseMimeType" => "application/json",
+            "responseSchema" => [
+                "type" => "OBJECT",
+                "properties" => [
+                    "reply" => ["type" => "STRING"],
+                    "action" => [
+                        "type" => "STRING",
+                        "enum" => ["none", "open_2s", "open", "close"],
+                    ],
+                ],
+                "required" => ["reply", "action"],
+            ],
+        ],
+    ];
+    $payload = json_encode($bodyArr);
+
+    $lastHttp = 0;
+    foreach ($models as $model) {
+        $url = "https://generativelanguage.googleapis.com/v1beta/models/" . rawurlencode($model) . ":generateContent";
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 12,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_HTTPHEADER => [
+                "Content-Type: application/json",
+                "x-goog-api-key: " . $apiKey,
+            ],
+            CURLOPT_POSTFIELDS => $payload,
+        ]);
+        $resp = curl_exec($ch);
+        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        $lastHttp = $httpCode;
+
+        if ($resp === false || $httpCode === 404) {
+            continue;
+        }
+        if ($httpCode < 200 || $httpCode >= 300) {
+            break;
+        }
+
+        $decoded = json_decode($resp, true);
+        $rawText = $decoded["candidates"][0]["content"]["parts"][0]["text"] ?? "";
+        $parsed = is_string($rawText) ? json_decode($rawText, true) : null;
+        if (!is_array($parsed) && is_string($rawText) && preg_match('/\{.*\}/s', $rawText, $m)) {
+            $parsed = json_decode($m[0], true);
+        }
+        if (is_array($parsed) && isset($parsed["reply"])) {
+            $reply = sanitizeChatReply($parsed["reply"]);
+            $action = strtolower(trim((string)($parsed["action"] ?? "none")));
+            if (!in_array($action, ["none", "open_2s", "open", "close"], true)) {
+                $action = "none";
+            }
+            if ($reply !== "") {
+                return ["ok" => true, "reply" => $reply, "action" => $action];
+            }
+        }
+        break;
+    }
+
+    return [
+        "ok" => false,
+        "status" => 502,
+        "error" => "gemini_failed",
+        "message" => "Kirana Dewi sedang kesulitan terhubung ke layanan AI (HTTP {$lastHttp}).",
+    ];
+}
+
+function synthesizeEdgeTtsDataUri($text) {
+    $clean = trim((string)$text);
+    if ($clean === "") {
+        return null;
+    }
+    $scriptCandidates = [
+        __DIR__ . "/edge_tts_synth.py",
+        __DIR__ . "/tools/edge_tts_synth.py",
+        dirname(__DIR__) . "/tools/edge_tts_synth.py",
+    ];
+    $scriptPath = null;
+    foreach ($scriptCandidates as $cand) {
+        if (is_file($cand)) {
+            $scriptPath = $cand;
+            break;
+        }
+    }
+    if ($scriptPath === null) {
+        return null;
+    }
+
+    $voice = readConfigEnv("EDGE_TTS_VOICE", "id-ID-GadisNeural");
+    $rate = readConfigEnv("EDGE_TTS_RATE", "+5%");
+    $pyBins = DIRECTORY_SEPARATOR === "\\" ? ["python", "python3"] : ["python3", "python"];
+
+    foreach ($pyBins as $py) {
+        $cmd = [$py, $scriptPath, $voice, $rate];
+        $descriptors = [
+            0 => ["pipe", "r"],
+            1 => ["pipe", "w"],
+            2 => ["pipe", "w"],
+        ];
+        $proc = @proc_open($cmd, $descriptors, $pipes);
+        if (!is_resource($proc)) {
+            continue;
+        }
+        fwrite($pipes[0], $clean);
+        fclose($pipes[0]);
+        stream_set_blocking($pipes[1], false);
+        stream_set_blocking($pipes[2], false);
+
+        $stdout = "";
+        $deadline = microtime(true) + 9.0;
+        while (microtime(true) < $deadline) {
+            $chunk = fread($pipes[1], 16384);
+            if ($chunk !== false && $chunk !== "") {
+                $stdout .= $chunk;
+            }
+            $status = proc_get_status($proc);
+            if (!$status["running"]) {
+                $rest = stream_get_contents($pipes[1]);
+                if ($rest !== false) {
+                    $stdout .= $rest;
+                }
+                break;
+            }
+            usleep(30000);
+        }
+        $finalStatus = proc_get_status($proc);
+        if ($finalStatus["running"]) {
+            @proc_terminate($proc);
+        }
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $exitCode = proc_close($proc);
+        $b64 = trim($stdout);
+        if ($exitCode === 0 && $b64 !== "") {
+            return "data:audio/mpeg;base64," . $b64;
+        }
+    }
+    return null;
+}
+
 if ($method === "OPTIONS") {
     sendCorsHeaders();
     http_response_code(200);
@@ -353,6 +606,116 @@ if ($isRevokeRequest) {
     });
     setSessionCookie("guest_token", "", 0);
     sendJson(200, ["ok" => true, "guest" => ["active" => false, "name" => "", "remainingSec" => 0]]);
+}
+
+// 3.5 AI Interactive Chat Endpoint (Gemini + Edge-TTS)
+if ($method === "POST" && strpos($uri, "/api/ai/chat") !== false) {
+    $isAdminChat = isAdminValid($aFile);
+    $guestTokenChat = extractGuestToken($isAdminChat);
+
+    if (!$isAdminChat) {
+        $authCheck = withGuestLock($gFile, function ($session) use ($guestTokenChat) {
+            $ok = ($session !== null && $guestTokenChat && hash_equals((string)$session["token"], $guestTokenChat));
+            return ["ok" => $ok, "session" => $session];
+        });
+        if (empty($authCheck["ok"])) {
+            sendJson(403, ["ok" => false, "error" => "forbidden", "message" => "Sesi kendali kamu sudah berakhir atau tidak sah."]);
+        }
+    }
+
+    $rawBody = file_get_contents("php://input");
+    $json = $rawBody ? json_decode($rawBody, true) : [];
+    $rawMsg = is_array($json) ? ($json["message"] ?? "") : "";
+    $userMsg = trim(preg_replace('/\s+/', ' ', strip_tags((string)$rawMsg)));
+    if ($userMsg === "") {
+        sendJson(400, ["ok" => false, "error" => "empty_message", "message" => "Pesan suara tidak boleh kosong."]);
+    }
+    if (function_exists("mb_substr")) {
+        $userMsg = mb_substr($userMsg, 0, 300, "UTF-8");
+    } else {
+        $userMsg = substr($userMsg, 0, 300);
+    }
+
+    $telemetryNow = readTelemetry($tFile);
+    $ai = callGeminiKirana($userMsg, $telemetryNow);
+    if (empty($ai["ok"])) {
+        sendJson(intval($ai["status"] ?? 502), [
+            "ok" => false,
+            "error" => (string)($ai["error"] ?? "ai_error"),
+            "message" => (string)($ai["message"] ?? "Gagal menghubungi Kirana Dewi."),
+        ]);
+    }
+
+    $reply = (string)$ai["reply"];
+    $action = (string)$ai["action"];
+    $actionExecuted = false;
+    $actionBlockedReason = null;
+    $flameActive = !empty($telemetryNow["flame"]);
+
+    $cmdMap = ["open_2s" => "auto", "open" => "open", "close" => "close"];
+    if (isset($cmdMap[$action])) {
+        if ($flameActive) {
+            $actionBlockedReason = "fire_active";
+        } elseif (!$isAdminChat) {
+            $cool = withGuestLock($gFile, function ($session, $now) use ($guestTokenChat) {
+                if ($session === null || !$guestTokenChat || !hash_equals((string)$session["token"], $guestTokenChat)) {
+                    return ["status" => 403, "session" => $session];
+                }
+                $elapsed = $now - floatval($session["lastCmdAt"] ?? 0.0);
+                if ($elapsed < GUEST_COOLDOWN_SEC) {
+                    return [
+                        "status" => 429,
+                        "retryAfterSec" => round(GUEST_COOLDOWN_SEC - $elapsed, 1),
+                        "session" => $session,
+                    ];
+                }
+                $session["lastCmdAt"] = $now;
+                return ["status" => 200, "session" => $session];
+            });
+            if ($cool["status"] === 403) {
+                sendJson(403, ["ok" => false, "error" => "forbidden", "message" => "Sesi kendali kamu sudah berakhir atau tidak sah."]);
+            } elseif ($cool["status"] === 429) {
+                $retry = $cool["retryAfterSec"] ?? 2.0;
+                sendJson(429, [
+                    "ok" => false,
+                    "error" => "cooldown",
+                    "retryAfterSec" => $retry,
+                    "message" => "Tunggu sebentar (jeda {$retry} detik).",
+                ]);
+            }
+            file_put_contents($cFile, $cmdMap[$action]);
+            $actionExecuted = true;
+        } else {
+            file_put_contents($cFile, $cmdMap[$action]);
+            $actionExecuted = true;
+        }
+    }
+
+    if ($actionExecuted) {
+        $prevMtime = file_exists($tFile) ? filemtime($tFile) : 0;
+        $deadline = microtime(true) + 0.55;
+        while (microtime(true) < $deadline) {
+            usleep(40000);
+            clearstatcache(true, $cFile);
+            clearstatcache(true, $tFile);
+            if (!file_exists($cFile) && file_exists($tFile) && filemtime($tFile) > $prevMtime) {
+                break;
+            }
+        }
+    }
+
+    $audioDataUri = synthesizeEdgeTtsDataUri($reply);
+    $latestStatus = readTelemetry($tFile);
+    sendJson(200, [
+        "ok" => true,
+        "reply" => $reply,
+        "action" => $action,
+        "actionExecuted" => $actionExecuted,
+        "actionBlockedReason" => $actionBlockedReason,
+        "audioDataUri" => $audioDataUri,
+        "ttsOk" => ($audioDataUri !== null),
+        "status" => $latestStatus,
+    ]);
 }
 
 // 4. Hardware Control & Telemetry Endpoints (Strict RBAC)

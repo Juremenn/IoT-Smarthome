@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/remote.css?v=17">
+  <link rel="stylesheet" href="/remote.css?v=18">
 </head>
 <body>
   <main class="remote-shell">
@@ -137,13 +137,16 @@
             </span>
           </div>
           <div class="remote-voice-row">
-            <button type="button" class="remote-mic-btn" id="btnRemoteVoice" aria-label="Ketuk untuk memberi perintah suara pintu" aria-pressed="false">
+            <button type="button" class="remote-mic-btn" id="btnRemoteVoice" aria-label="Ketuk untuk berbicara dengan Kirana Dewi" aria-pressed="false">
               <svg class="mic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="9" y="2" width="6" height="12" rx="3"/>
                 <path d="M5 10a7 7 0 0 0 14 0"/>
                 <line x1="12" y1="17" x2="12" y2="22"/>
                 <line x1="8" y1="22" x2="16" y2="22"/>
               </svg>
+              <span class="voice-think-dots" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </span>
               <svg class="check-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="20 6 9 17 4 12"/>
               </svg>
@@ -153,6 +156,9 @@
                 <p class="remote-voice-status" id="remoteVoiceStatus">Ketuk &amp; ucapkan perintah</p>
                 <span class="voice-inline-wave" aria-hidden="true">
                   <span></span><span></span><span></span><span></span>
+                </span>
+                <span class="voice-thinking-dots" aria-hidden="true">
+                  <span></span><span></span><span></span>
                 </span>
               </div>
               <p class="remote-voice-transcript" id="remoteVoiceTranscript" aria-live="polite"></p>
@@ -183,9 +189,31 @@
     </section>
   </main>
 
+  <aside class="remote-guide-reaction" id="remoteGuideReaction" role="status" aria-live="polite" hidden>
+    <div class="remote-reaction-card">
+      <div class="remote-reaction-avatar" aria-hidden="true">
+        <div class="remote-mascot-rig" id="remoteReactionRig">
+          <img class="remote-mascot-arm" src="/guide-arm.png" width="213" height="348" alt="">
+          <img class="remote-mascot-body" src="/guide-body.png" width="213" height="348" alt="">
+        </div>
+      </div>
+      <div class="remote-reaction-copy">
+        <div class="remote-reaction-head">
+          <span class="remote-reaction-name">Kirana Dewi</span>
+          <span class="remote-reaction-wave" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </span>
+        </div>
+        <p class="remote-reaction-text" id="remoteReactionText"></p>
+      </div>
+      <button type="button" class="remote-reaction-close" id="btnRemoteReactionClose" aria-label="Tutup pesan Kirana Dewi">&times;</button>
+    </div>
+  </aside>
+
   <div class="voice-toast" id="remoteVoiceToast" role="status" aria-live="polite" hidden></div>
 
-  <script src="/voice.js?v=17" defer></script>
-  <script src="/remote.js?v=17" defer></script>
+  <audio id="audioRemoteKirana" preload="none"></audio>
+  <script src="/voice.js?v=18" defer></script>
+  <script src="/remote.js?v=18" defer></script>
 </body>
 </html>

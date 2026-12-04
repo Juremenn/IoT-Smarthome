@@ -15,12 +15,20 @@ import math
 import time
 import secrets
 import threading
+import urllib.error
+import urllib.request
 from http.cookies import SimpleCookie
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, quote
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+if str(BASE_DIR / "tools") not in sys.path:
+    sys.path.insert(0, str(BASE_DIR / "tools"))
+try:
+    from edge_tts_synth import synthesize_mp3_base64
+except Exception:
+    synthesize_mp3_base64 = None
 WEB_SRC_DIR = BASE_DIR / "web_src"
 ADMIN_VIEW_PATH = BASE_DIR / "server" / "views" / "dashboard.php"
 
@@ -45,6 +53,173 @@ STATIC_TEXT_ASSETS = {
     "/qr.js": ("qr.js", "application/javascript; charset=utf-8"),
     "/voice.js": ("voice.js", "application/javascript; charset=utf-8"),
 }
+
+
+def load_dotenv_dict():
+    env_map = {}
+    env_file = BASE_DIR / ".env"
+    if not env_file.is_file():
+        return env_map
+    try:
+        for raw_line in env_file.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k = k.strip()
+            v = v.strip()
+            if len(v) >= 2 and ((v[0] == '"' and v[-1] == '"') or (v[0] == "'" and v[-1] == "'")):
+                v = v[1:-1]
+            if k:
+                env_map[k] = v
+    except Exception:
+        pass
+    return env_map
+
+
+def read_config_env(key, default=""):
+    val = os.environ.get(key)
+    if val is not None and str(val).strip() != "":
+        return str(val).strip()
+    dot = load_dotenv_dict()
+    if key in dot and dot[key].strip() != "":
+        return dot[key].strip()
+    return default
+
+
+def sanitize_chat_reply(raw):
+    text = str(raw or "").replace("\u2014", ", ").replace("\u2013", ", ")
+    text = re.sub(r"[*_`#>-]+", "", text)
+    text = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", "", text)
+    return " ".join(text.split()).strip()
+
+
+def build_kirana_system_prompt(telemetry):
+    door = telemetry.get("door", "TERTUTUP")
+    flame = "BAHAYA API TERDETEKSI (evakuasi aktif)" if telemetry.get("flame") else "Aman"
+    dist = int(telemetry.get("distance", -1))
+    dist_str = f"{dist} cm" if dist > 0 else "di luar jangkauan"
+    temp_valid = bool(telemetry.get("tempValid"))
+    temp_str = f"{float(telemetry.get('temp', 0)):.1f} C" if temp_valid else "belum terbaca"
+    hum_str = f"{float(telemetry.get('humidity', 0)):.0f}%" if temp_valid else "belum terbaca"
+
+    return (
+        "Kamu adalah Kirana Dewi, pemandu ramah dan hangat untuk Smart Home Miniatur Rumah Joglo khas Jawa Tengah. "
+        "Gunakan bahasa Indonesia yang santai, sopan, dan sesekali sentuhan halus bahasa Jawa seperti Sugeng rawuh, Monggo, atau Matur nuwun. "
+        f"Kondisi sensor real-time saat ini: Status Pintu Servo SG90: {door}; Sensor Api: {flame}; "
+        f"Jarak Ultrasonik HC-SR04: {dist_str} (otomatis buka jika <= 10 cm); Suhu ruangan DHT11: {temp_str}; Kelembapan udara: {hum_str}. "
+        "Aturan ketat: "
+        "1) Jawab singkat, natural, dan padat, maksimal 2 sampai 3 kalimat agar enak didengar saat dibacakan suara. "
+        "2) Dilarang menggunakan markdown, bullet, nomor daftar, tanda bintang, emoji, atau tanda em dash. "
+        "3) Jangan pernah mengarang fitur yang tidak ada. Tegaskan dengan ramah bahwa miniatur ini tidak memiliki lampu LED untuk kontrol suara; "
+        "fitur utamanya adalah pintu servo SG90, sensor api evakuasi, ultrasonik, suhu dan kelembapan DHT11, serta layar OLED. "
+        '4) Kembalikan HANYA JSON valid dengan format {"reply":"teks jawaban","action":"none"|"open_2s"|"open"|"close"}. '
+        'Gunakan action "open_2s" jika pengguna minta buka pintu sebentar atau 2 detik, "open" untuk buka pintu terus, '
+        '"close" untuk tutup atau kunci pintu, dan "none" jika hanya mengobrol atau menanyakan kondisi sensor.'
+    )
+
+
+def call_gemini_kirana(user_message, telemetry):
+    if read_config_env("GEMINI_MOCK_MODE", "") == "1":
+        low = user_message.lower()
+        if any(w in low for w in ("sebentar", "2 detik", "dua detik")):
+            return {"ok": True, "reply": "Monggo, pintu Rumah Joglo saya buka selama 2 detik ya.", "action": "open_2s"}
+        if any(w in low for w in ("tutup", "kunci")):
+            return {"ok": True, "reply": "Baik, pintu Rumah Joglo sudah saya tutup rapat. Matur nuwun.", "action": "close"}
+        if "buka" in low:
+            return {"ok": True, "reply": "Sugeng rawuh, pintu Rumah Joglo saya buka penuh sekarang.", "action": "open"}
+        if "lampu" in low:
+            return {"ok": True, "reply": "Maaf, kontrol suara Rumah Joglo khusus untuk pintu servo SG90 dan belum memiliki kontrol lampu LED.", "action": "none"}
+        temp_val = telemetry.get("temp", 28.4)
+        hum_val = telemetry.get("humidity", 64.0)
+        return {
+            "ok": True,
+            "reply": f"Sugeng rawuh! Suhu di dalam Rumah Joglo saat ini {temp_val:.1f} derajat Celsius dengan kelembapan {hum_val:.0f} persen dan sensor api aman.",
+            "action": "none",
+        }
+
+    api_key = read_config_env("GEMINI_API_KEY", "")
+    if not api_key or api_key == "your_gemini_api_key_here":
+        return {"ok": False, "status": 503, "error": "ai_not_configured", "message": "GEMINI_API_KEY belum diatur di file .env server."}
+
+    primary_model = read_config_env("GEMINI_MODEL", "gemini-2.5-flash")
+    models = []
+    for m in (primary_model, "gemini-2.5-flash", "gemini-2.0-flash"):
+        if m not in models:
+            models.append(m)
+
+    req_body = json.dumps({
+        "system_instruction": {"parts": [{"text": build_kirana_system_prompt(telemetry)}]},
+        "contents": [{"role": "user", "parts": [{"text": user_message}]}],
+        "generationConfig": {
+            "temperature": 0.6,
+            "maxOutputTokens": 240,
+            "responseMimeType": "application/json",
+            "responseSchema": {
+                "type": "OBJECT",
+                "properties": {
+                    "reply": {"type": "STRING"},
+                    "action": {"type": "STRING", "enum": ["none", "open_2s", "open", "close"]},
+                },
+                "required": ["reply", "action"],
+            },
+        },
+    }).encode("utf-8")
+
+    last_http = 0
+    for model in models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{quote(model, safe='')}:generateContent"
+        req = urllib.request.Request(
+            url,
+            data=req_body,
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                last_http = resp.status
+                raw_resp = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as err:
+            last_http = err.code
+            if err.code == 404:
+                continue
+            break
+        except Exception:
+            break
+
+        raw_text = ""
+        try:
+            raw_text = raw_resp["candidates"][0]["content"]["parts"][0]["text"]
+        except Exception:
+            raw_text = ""
+
+        parsed = None
+        if isinstance(raw_text, str) and raw_text.strip():
+            try:
+                parsed = json.loads(raw_text)
+            except Exception:
+                match = re.search(r"\{.*\}", raw_text, flags=re.S)
+                if match:
+                    try:
+                        parsed = json.loads(match.group(0))
+                    except Exception:
+                        parsed = None
+
+        if isinstance(parsed, dict) and parsed.get("reply"):
+            reply = sanitize_chat_reply(parsed["reply"])
+            action = str(parsed.get("action", "none")).strip().lower()
+            if action not in ("none", "open_2s", "open", "close"):
+                action = "none"
+            if reply:
+                return {"ok": True, "reply": reply, "action": action}
+        break
+
+    return {
+        "ok": False,
+        "status": 502,
+        "error": "gemini_failed",
+        "message": f"Kirana Dewi sedang kesulitan terhubung ke layanan AI (HTTP {last_http}).",
+    }
 
 
 def sanitize_guest_name(raw_name):
@@ -604,6 +779,88 @@ class MockServerHandler(BaseHTTPRequestHandler):
                 status_code=status_code,
                 extra_headers=[("Set-Cookie", "guest_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0")],
             )
+            return
+
+        if parsed.path == "/api/ai/chat":
+            admin_tok = self.get_cookie("admin_session")
+            is_admin = state.is_admin_valid(admin_tok)
+            guest_token = None
+            if not is_admin:
+                guest_token = self.extract_guest_token(parse_qs(parsed.query))
+                with state.lock:
+                    state._prune_security_locked()
+                    guest_ok = bool(
+                        state.guest_session
+                        and guest_token
+                        and secrets.compare_digest(guest_token, state.guest_session["token"])
+                    )
+                if not guest_ok:
+                    self.send_json(
+                        {"ok": False, "error": "forbidden", "message": "Sesi kendali kamu sudah berakhir atau tidak sah."},
+                        status_code=403,
+                    )
+                    return
+
+            raw_msg = str(data.get("message", ""))
+            user_msg = " ".join(re.sub(r"<[^>]*>", "", raw_msg).split()).strip()[:300]
+            if not user_msg:
+                self.send_json(
+                    {"ok": False, "error": "empty_message", "message": "Pesan suara tidak boleh kosong."},
+                    status_code=400,
+                )
+                return
+
+            telemetry_now = state.to_dict(guest_token=guest_token)
+            ai = call_gemini_kirana(user_msg, telemetry_now)
+            if not ai.get("ok"):
+                self.send_json(
+                    {"ok": False, "error": ai.get("error", "ai_error"), "message": ai.get("message", "Gagal menghubungi Kirana Dewi.")},
+                    status_code=int(ai.get("status", 502)),
+                )
+                return
+
+            reply = ai["reply"]
+            action = ai["action"]
+            action_executed = False
+            action_blocked_reason = None
+
+            if action in ("open_2s", "open", "close"):
+                if telemetry_now.get("flame"):
+                    action_blocked_reason = "fire_active"
+                else:
+                    if not is_admin:
+                        st_code, err_payload = state.validate_guest_action(guest_token, check_fire=True)
+                        if err_payload is not None:
+                            self.send_json(err_payload, status_code=st_code)
+                            return
+                    with state.lock:
+                        if action == "open_2s":
+                            state.trigger_auto_door()
+                        elif action == "open":
+                            state.door = "TERBUKA"
+                        elif action == "close":
+                            state.door = "TERTUTUP"
+                    action_executed = True
+
+            audio_data_uri = None
+            if synthesize_mp3_base64 is not None and read_config_env("DISABLE_EDGE_TTS", "") != "1":
+                voice_name = read_config_env("EDGE_TTS_VOICE", "id-ID-GadisNeural")
+                voice_rate = read_config_env("EDGE_TTS_RATE", "+5%")
+                b64_mp3 = synthesize_mp3_base64(reply, voice=voice_name, rate=voice_rate, timeout_sec=9.0)
+                if b64_mp3:
+                    audio_data_uri = f"data:audio/mpeg;base64,{b64_mp3}"
+
+            latest_status = state.to_dict(guest_token=guest_token)
+            self.send_json({
+                "ok": True,
+                "reply": reply,
+                "action": action,
+                "actionExecuted": action_executed,
+                "actionBlockedReason": action_blocked_reason,
+                "audioDataUri": audio_data_uri,
+                "ttsOk": audio_data_uri is not None,
+                "status": latest_status,
+            })
             return
 
         if parsed.path == "/api/simulator/update":

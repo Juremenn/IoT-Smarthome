@@ -41,6 +41,10 @@
   const remoteVoiceStatus = $('remoteVoiceStatus');
   const remoteVoiceTranscript = $('remoteVoiceTranscript');
   const remoteVoiceToast = $('remoteVoiceToast');
+  const remoteGuideReaction = $('remoteGuideReaction');
+  const remoteReactionText = $('remoteReactionText');
+  const btnRemoteReactionClose = $('btnRemoteReactionClose');
+  const audioRemoteKirana = $('audioRemoteKirana');
 
   const expiredTitleEl = $('expiredTitle');
   const expiredMessageEl = $('expiredMessage');
@@ -124,6 +128,7 @@
     if (isExpired) return;
     isExpired = true;
     stopSessionTimers();
+    hideRemoteKiranaReply();
     setControlsDisabled(true, true);
     sessionStorage.removeItem(STORAGE_TOKEN_KEY);
     guestToken = '';
@@ -392,6 +397,95 @@
   let remoteVoiceResetTimer = null;
   let remoteVoiceToastTimer = null;
   let remoteVoiceToastHideTimer = null;
+  let remoteReactionTimer = null;
+  let isRemoteVoiceThinking = false;
+
+  function setRemoteVoiceLocked(locked) {
+    const dis = Boolean(locked);
+    if (btnRemoteVoice) btnRemoteVoice.disabled = dis;
+    document.querySelectorAll('.voice-chip[data-voice-phrase]').forEach(chip => {
+      chip.disabled = dis;
+    });
+  }
+
+  function stopRemoteKiranaAudio() {
+    if (audioRemoteKirana) {
+      audioRemoteKirana.pause();
+      audioRemoteKirana.currentTime = 0;
+    }
+    if (remoteGuideReaction) {
+      remoteGuideReaction.classList.remove('is-speaking');
+    }
+  }
+
+  function hideRemoteKiranaReply() {
+    if (remoteReactionTimer) {
+      clearTimeout(remoteReactionTimer);
+      remoteReactionTimer = null;
+    }
+    stopRemoteKiranaAudio();
+    if (remoteGuideReaction) {
+      remoteGuideReaction.hidden = true;
+    }
+  }
+
+  function scheduleRemoteReactionHide(delayMs) {
+    if (remoteReactionTimer) clearTimeout(remoteReactionTimer);
+    remoteReactionTimer = setTimeout(() => {
+      remoteReactionTimer = null;
+      hideRemoteKiranaReply();
+    }, delayMs || 4500);
+  }
+
+  function showRemoteKiranaReply(replyText, audioDataUri) {
+    if (!remoteGuideReaction || !remoteReactionText) return;
+    const text = String(replyText || '').trim();
+    if (!text) return;
+    stopRemoteKiranaAudio();
+    if (remoteReactionTimer) {
+      clearTimeout(remoteReactionTimer);
+      remoteReactionTimer = null;
+    }
+    remoteReactionText.textContent = text;
+    remoteGuideReaction.hidden = false;
+
+    if (audioDataUri && audioRemoteKirana) {
+      audioRemoteKirana.src = audioDataUri;
+      audioRemoteKirana.currentTime = 0;
+      const p = audioRemoteKirana.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          remoteGuideReaction.classList.add('is-speaking');
+        }).catch(() => {
+          remoteGuideReaction.classList.remove('is-speaking');
+          scheduleRemoteReactionHide(5800);
+        });
+      }
+    } else {
+      scheduleRemoteReactionHide(5800);
+    }
+  }
+
+  if (audioRemoteKirana) {
+    audioRemoteKirana.addEventListener('ended', () => {
+      if (remoteGuideReaction) remoteGuideReaction.classList.remove('is-speaking');
+      scheduleRemoteReactionHide(2400);
+    });
+    audioRemoteKirana.addEventListener('error', () => {
+      if (remoteGuideReaction) remoteGuideReaction.classList.remove('is-speaking');
+      scheduleRemoteReactionHide(4500);
+    });
+  }
+
+  if (btnRemoteReactionClose) {
+    btnRemoteReactionClose.addEventListener('click', () => hideRemoteKiranaReply());
+  }
+
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && remoteGuideReaction && !remoteGuideReaction.hidden) {
+      hideRemoteKiranaReply();
+    }
+  });
 
   function showRemoteVoiceToast(message) {
     if (!remoteVoiceToast || !message) return;
@@ -415,13 +509,16 @@
       remoteVoiceResetTimer = null;
     }
     const listening = mode === 'listening';
+    const thinking = mode === 'thinking';
     const success = mode === 'success';
     if (remoteVoiceCard) {
       remoteVoiceCard.classList.toggle('is-listening', listening);
+      remoteVoiceCard.classList.toggle('is-thinking', thinking);
       remoteVoiceCard.classList.toggle('is-success', success);
     }
     if (btnRemoteVoice) {
       btnRemoteVoice.classList.toggle('is-listening', listening);
+      btnRemoteVoice.classList.toggle('is-thinking', thinking);
       btnRemoteVoice.classList.toggle('is-success', success);
       btnRemoteVoice.setAttribute('aria-pressed', listening ? 'true' : 'false');
     }
@@ -434,7 +531,7 @@
     if (success) {
       remoteVoiceResetTimer = setTimeout(() => {
         setRemoteVoiceState('idle', REMOTE_VOICE_IDLE, '');
-      }, 2000);
+      }, 2200);
     } else if (mode === 'error') {
       remoteVoiceResetTimer = setTimeout(() => {
         setRemoteVoiceState('idle', REMOTE_VOICE_IDLE, '');
@@ -442,23 +539,92 @@
     }
   }
 
+  function remoteAiActionLabel(action) {
+    if (action === 'open_2s') return 'Pintu dibuka 2 detik';
+    if (action === 'open') return 'Pintu dibuka';
+    if (action === 'close') return 'Pintu ditutup';
+    return 'Kirana Dewi menjawab';
+  }
+
   async function handleRemoteVoicePhrase(phrase) {
-    if (isExpired || !guestToken) return;
+    if (isExpired || !guestToken || isRemoteVoiceThinking) return;
     const clean = String(phrase || '').trim();
     if (!clean) return;
     const quoted = `"${clean}"`;
-    const parsed = window.JogloVoice ? window.JogloVoice.parseCommand(clean) : null;
-    if (!parsed || parsed.target !== 'door') {
-      setRemoteVoiceState('error', "Perintah tidak dikenali, coba 'Buka pintu'", quoted);
-      showFeedback('Ucapkan "Buka pintu", "Tutup pintu", atau "Buka sebentar".', 'warn');
-      return;
-    }
-    setRemoteVoiceState('idle', parsed.label, quoted);
-    const ok = await sendGuestDoor(parsed.action, true);
-    if (ok) {
-      setRemoteVoiceState('success', parsed.doneLabel || parsed.label, quoted);
-    } else {
-      setRemoteVoiceState('idle', REMOTE_VOICE_IDLE, '');
+
+    isRemoteVoiceThinking = true;
+    setRemoteVoiceLocked(true);
+    setRemoteVoiceState('thinking', 'Kirana Dewi sedang berpikir...', quoted);
+
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 18000);
+      let res;
+      try {
+        res = await apiRequest('/api/ai/chat', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Guest-Token': guestToken,
+          },
+          body: JSON.stringify({ message: clean }),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+
+      if (res.status === 401 || res.status === 403) {
+        enterExpiredStage(guestName, 'revoked');
+        return;
+      }
+      if (res.status === 429) {
+        const wait = (res.data && res.data.retryAfterSec) ? `${res.data.retryAfterSec} dtk` : '2 detik';
+        showFeedback(`Tunggu sebentar (jeda ${wait}).`, 'warn');
+        showRemoteVoiceToast(`Tunggu sebentar (jeda ${wait})`);
+        setRemoteVoiceState('idle', REMOTE_VOICE_IDLE, '');
+        return;
+      }
+      if (res.ok && res.data && res.data.ok && res.data.reply) {
+        if (res.data.status) {
+          applyTelemetry(res.data.status);
+        }
+        const label = res.data.actionExecuted
+          ? remoteAiActionLabel(res.data.action)
+          : 'Kirana Dewi menjawab';
+        setRemoteVoiceState('success', label, quoted);
+        showRemoteKiranaReply(res.data.reply, res.data.audioDataUri);
+        return;
+      }
+
+      // Fallback langsung ke kontrol pintu SG90 jika AI belum dikonfigurasi
+      const parsed = window.JogloVoice ? window.JogloVoice.parseCommand(clean) : null;
+      if (parsed && parsed.target === 'door') {
+        const ok = await sendGuestDoor(parsed.action, true);
+        if (ok) {
+          setRemoteVoiceState('success', parsed.doneLabel || parsed.label, quoted);
+        } else {
+          setRemoteVoiceState('idle', REMOTE_VOICE_IDLE, '');
+        }
+        return;
+      }
+
+      const errMsg = (res.data && res.data.message)
+        || "Perintah tidak dikenali, coba 'Buka pintu'";
+      showRemoteVoiceToast(errMsg);
+      setRemoteVoiceState('error', errMsg, quoted);
+    } catch (_err) {
+      const parsed = window.JogloVoice ? window.JogloVoice.parseCommand(clean) : null;
+      if (parsed && parsed.target === 'door') {
+        const ok = await sendGuestDoor(parsed.action, true);
+        setRemoteVoiceState(ok ? 'success' : 'idle', ok ? (parsed.doneLabel || parsed.label) : REMOTE_VOICE_IDLE, ok ? quoted : '');
+      } else {
+        showRemoteVoiceToast('Gagal menghubungi Kirana Dewi. Coba lagi.');
+        setRemoteVoiceState('error', 'Koneksi AI terganggu', quoted);
+      }
+    } finally {
+      isRemoteVoiceThinking = false;
+      setRemoteVoiceLocked(false);
     }
   }
 
