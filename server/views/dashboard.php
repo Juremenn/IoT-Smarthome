@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=18">
+  <link rel="stylesheet" href="/style.css?v=21">
 </head>
 <body>
 
@@ -535,8 +535,8 @@
 <audio id="audioTour" preload="auto"></audio>
 <audio id="audioKiranaChat" preload="none"></audio>
 <audio id="audioAlarm" src="/alarm.mp3" preload="auto" loop></audio>
-<script src="/qr.js?v=20" defer></script>
-<script src="/voice.js?v=20" defer></script>
-<script src="/app.js?v=20" defer></script>
+<script src="/qr.js?v=21" defer></script>
+<script src="/voice.js?v=21" defer></script>
+<script src="/app.js?v=21" defer></script>
 </body>
 </html>

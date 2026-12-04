@@ -1,34 +1,105 @@
 <?php
+@ini_set("display_errors", "0");
+@ini_set("log_errors", "1");
+
 const GUEST_DURATION_SEC = 300;
 const GUEST_COOLDOWN_SEC = 2.0;
 const GUEST_MAX_NAME_LEN = 20;
 const ADMIN_SESSION_TTL_SEC = 43200;
 const LOGIN_RATE_LIMIT_MAX = 5;
 const LOGIN_RATE_WINDOW_SEC = 60.0;
+const GEMINI_TIMEOUT_SEC = 8.0;
+const EDGE_TTS_TIMEOUT_SEC = 6.0;
+
+$GLOBALS["jogloResponseSent"] = false;
+$GLOBALS["jogloInAiChat"] = false;
+$GLOBALS["jogloAiFallbackMsg"] = "Sugeng rawuh di Rumah Joglo. Silakan ucapkan buka pintu, tutup pintu, atau buka sebentar.";
+
+function logKiranaDiag($component, $message) {
+    $line = "[" . date("H:i:s") . "][KiranaAI][" . $component . "] " . $message;
+    if (defined("STDERR") && is_resource(STDERR)) {
+        @fwrite(STDERR, $line . PHP_EOL);
+    } else {
+        @error_log($line);
+    }
+}
+
+register_shutdown_function(function () {
+    if (empty($GLOBALS["jogloInAiChat"]) || !empty($GLOBALS["jogloResponseSent"])) {
+        return;
+    }
+    $err = error_get_last();
+    $fatalTypes = [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR];
+    if (is_array($err) && in_array($err["type"] ?? 0, $fatalTypes, true)) {
+        logKiranaDiag("FatalShutdown", ($err["message"] ?? "fatal") . " at " . ($err["file"] ?? "?") . ":" . ($err["line"] ?? 0));
+        if (!headers_sent()) {
+            header("Content-Type: application/json; charset=utf-8");
+            header("Cache-Control: no-store, no-cache, must-revalidate");
+            header("Access-Control-Allow-Origin: *");
+            http_response_code(200);
+        }
+        echo json_encode([
+            "ok" => true,
+            "fallback" => true,
+            "fallbackReason" => "php_fatal_shutdown",
+            "reply" => (string)$GLOBALS["jogloAiFallbackMsg"],
+            "action" => "none",
+            "actionExecuted" => false,
+            "actionBlockedReason" => null,
+            "audio" => null,
+            "audioDataUri" => null,
+            "ttsOk" => false,
+        ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+});
 
 $envPin = getenv("ADMIN_PIN");
 define("ADMIN_PIN", ($envPin !== false && $envPin !== "") ? $envPin : "202607");
 
-$tFile = "/tmp/telemetry.json";
-$cFile = "/tmp/cmd.txt";
-$gFile = "/tmp/guest_session.json";
-$aFile = "/tmp/admin_sessions.json";
-$rFile = "/tmp/admin_rate_limit.json";
+$envStateDir = getenv("JOGLO_STATE_DIR");
+if ($envStateDir !== false && trim($envStateDir) !== "") {
+    $stateDir = rtrim(trim($envStateDir), "/\\");
+} elseif (is_dir("/tmp") && is_writable("/tmp")) {
+    $stateDir = "/tmp";
+} else {
+    $stateDir = rtrim(sys_get_temp_dir(), "/\\");
+}
+
+$tFile = $stateDir . "/telemetry.json";
+$cFile = $stateDir . "/cmd.txt";
+$gFile = $stateDir . "/guest_session.json";
+$aFile = $stateDir . "/admin_sessions.json";
+$rFile = $stateDir . "/admin_rate_limit.json";
+$mCacheFile = $stateDir . "/gemini_active_model.txt";
 
 $uri = parse_url($_SERVER["REQUEST_URI"] ?? "", PHP_URL_PATH) ?: "/";
 $method = $_SERVER["REQUEST_METHOD"] ?? "GET";
 
+function readRequestBodyRaw() {
+    $raw = @file_get_contents("php://input");
+    if (($raw === false || $raw === "") && getenv("JOGLO_PHP_STDIN_BODY") !== false) {
+        return (string)getenv("JOGLO_PHP_STDIN_BODY");
+    }
+    return is_string($raw) ? $raw : "";
+}
+
 function sendCorsHeaders() {
+    if (headers_sent()) {
+        return;
+    }
     header("Access-Control-Allow-Origin: *");
     header("Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS");
     header("Access-Control-Allow-Headers: Content-Type, X-Guest-Token");
 }
 
 function sendJson($statusCode, $payload) {
-    header("Content-Type: application/json; charset=utf-8");
-    header("Cache-Control: no-store, no-cache, must-revalidate");
-    sendCorsHeaders();
-    http_response_code($statusCode);
+    $GLOBALS["jogloResponseSent"] = true;
+    if (!headers_sent()) {
+        header("Content-Type: application/json; charset=utf-8");
+        header("Cache-Control: no-store, no-cache, must-revalidate");
+        sendCorsHeaders();
+        http_response_code($statusCode);
+    }
     $encoded = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     echo ($encoded !== false) ? $encoded : '{"ok":false,"error":"encode_error","message":"Gagal memformat respons JSON."}';
     exit;
@@ -250,34 +321,48 @@ function buildKiranaSystemPrompt($telemetry) {
         . "Gunakan action \"open_2s\" jika pengguna minta buka pintu sebentar atau 2 detik, \"open\" untuk buka pintu terus, \"close\" untuk tutup atau kunci pintu, dan \"none\" jika hanya mengobrol atau menanyakan kondisi sensor.";
 }
 
-function httpPostJson($url, $payload, $headers, $timeoutSec = 12) {
+function httpPostJson($url, $payload, $headers, $timeoutSec = 8.0) {
+    $timeoutMs = max(250, (int)round(floatval($timeoutSec) * 1000));
+    $connectMs = min(4000, $timeoutMs);
     if (function_exists("curl_init")) {
         $ch = curl_init($url);
-        curl_setopt_array($ch, [
+        $opts = [
             CURLOPT_POST => true,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => $timeoutSec,
-            CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_HTTPHEADER => $headers,
             CURLOPT_POSTFIELDS => $payload,
-        ]);
+        ];
+        if (defined("CURLOPT_NOSIGNAL")) {
+            $opts[CURLOPT_NOSIGNAL] = 1;
+        }
+        if (defined("CURLOPT_TIMEOUT_MS")) {
+            $opts[CURLOPT_TIMEOUT_MS] = $timeoutMs;
+            $opts[CURLOPT_CONNECTTIMEOUT_MS] = $connectMs;
+        } else {
+            $opts[CURLOPT_TIMEOUT] = max(1, (int)ceil($timeoutMs / 1000));
+            $opts[CURLOPT_CONNECTTIMEOUT] = max(1, (int)ceil($connectMs / 1000));
+        }
+        curl_setopt_array($ch, $opts);
         $resp = curl_exec($ch);
         $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $errno = curl_errno($ch);
         $errMsg = $resp === false ? curl_error($ch) : "";
         curl_close($ch);
-        return ["body" => $resp, "status" => $httpCode, "error" => $errMsg];
+        $timedOut = ($errno === 28);
+        return ["body" => $resp, "status" => $httpCode, "error" => $errMsg, "timedOut" => $timedOut];
     }
 
     if (!ini_get("allow_url_fopen")) {
-        return ["body" => false, "status" => 0, "error" => "php-curl belum terpasang dan allow_url_fopen nonaktif"];
+        return ["body" => false, "status" => 0, "error" => "php-curl belum terpasang dan allow_url_fopen nonaktif", "timedOut" => false];
     }
 
+    $secFloat = max(0.3, round($timeoutMs / 1000, 2));
     $ctx = stream_context_create([
         "http" => [
             "method" => "POST",
             "header" => implode("\r\n", $headers) . "\r\n",
             "content" => $payload,
-            "timeout" => $timeoutSec,
+            "timeout" => $secFloat,
             "ignore_errors" => true,
         ],
         "ssl" => [
@@ -285,14 +370,18 @@ function httpPostJson($url, $payload, $headers, $timeoutSec = 12) {
             "verify_peer_name" => true,
         ],
     ]);
+    $t0 = microtime(true);
     $fp = @fopen($url, "rb", false, $ctx);
     if (!$fp) {
+        $timedOut = (microtime(true) - $t0) >= ($secFloat - 0.15);
         $lastErr = error_get_last();
         $errDetail = is_array($lastErr) && !empty($lastErr["message"]) ? $lastErr["message"] : "stream_http_failed";
-        return ["body" => false, "status" => 0, "error" => $errDetail];
+        return ["body" => false, "status" => 0, "error" => $errDetail, "timedOut" => $timedOut];
     }
+    stream_set_timeout($fp, max(1, (int)ceil($secFloat)));
     $meta = stream_get_meta_data($fp);
     $resp = stream_get_contents($fp);
+    $metaAfter = stream_get_meta_data($fp);
     fclose($fp);
     $httpCode = 0;
     $hdrList = $meta["wrapper_data"] ?? [];
@@ -303,272 +392,335 @@ function httpPostJson($url, $payload, $headers, $timeoutSec = 12) {
             }
         }
     }
-    return ["body" => $resp, "status" => $httpCode, "error" => ($resp === false ? "stream_read_failed" : "")];
+    $timedOut = !empty($metaAfter["timed_out"]);
+    return [
+        "body" => $resp,
+        "status" => $httpCode,
+        "error" => ($timedOut ? "stream_timeout" : ($resp === false ? "stream_read_failed" : "")),
+        "timedOut" => $timedOut,
+    ];
 }
 
-function httpGetJson($url, $headers, $timeoutSec = 8) {
-    if (function_exists("curl_init")) {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => $timeoutSec,
-            CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_HTTPHEADER => $headers,
-        ]);
-        $resp = curl_exec($ch);
-        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        return ["body" => $resp, "status" => $httpCode];
+function maskApiKeyHint($apiKey) {
+    $len = strlen($apiKey);
+    if ($len === 0) {
+        return "empty";
     }
-    if (!ini_get("allow_url_fopen")) {
-        return ["body" => false, "status" => 0];
-    }
-    $ctx = stream_context_create([
-        "http" => [
-            "method" => "GET",
-            "header" => implode("\r\n", $headers) . "\r\n",
-            "timeout" => $timeoutSec,
-            "ignore_errors" => true,
-        ],
-    ]);
-    $fp = @fopen($url, "rb", false, $ctx);
-    if (!$fp) {
-        return ["body" => false, "status" => 0];
-    }
-    $meta = stream_get_meta_data($fp);
-    $resp = stream_get_contents($fp);
-    fclose($fp);
-    $httpCode = 0;
-    foreach (($meta["wrapper_data"] ?? []) as $hdr) {
-        if (is_string($hdr) && preg_match('/^HTTP\/\S+\s+(\d{3})/i', $hdr, $m)) {
-            $httpCode = (int)$m[1];
-        }
-    }
-    return ["body" => $resp, "status" => $httpCode];
+    $prefixOk = (strpos($apiKey, "AIza") === 0) ? "true" : "false";
+    $masked = $len >= 8 ? (substr($apiKey, 0, 4) . "..." . substr($apiKey, -3)) : "***";
+    return "{$masked} (len={$len}, AIzaPrefix={$prefixOk})";
 }
 
-function discoverGeminiFlashModels($apiKey) {
-    $res = httpGetJson("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100", [
-        "x-goog-api-key: " . $apiKey,
-    ], 10);
-    if ($res["body"] === false || $res["status"] < 200 || $res["status"] >= 300) {
-        return [];
+function cleanGeminiJsonText($rawText) {
+    $text = trim((string)$rawText);
+    if ($text === "") {
+        return "";
     }
-    $data = json_decode((string)$res["body"], true);
-    $list = $data["models"] ?? [];
-    if (!is_array($list)) {
-        return [];
+    if (preg_match('/```(?:json)?\s*([\s\S]*?)\s*```/i', $text, $m)) {
+        $text = trim($m[1]);
+    } else {
+        $text = preg_replace('/^```(?:json)?\s*/i', '', $text);
+        $text = preg_replace('/\s*```$/', '', (string)$text);
     }
-    $preferred = [];
-    $others = [];
-    foreach ($list as $item) {
-        $name = (string)($item["name"] ?? "");
-        $methods = $item["supportedGenerationMethods"] ?? [];
-        if (strpos($name, "models/") === 0) {
-            $name = substr($name, 7);
+    return trim((string)$text);
+}
+
+function parseGeminiKiranaJson($rawText) {
+    try {
+        $cleaned = cleanGeminiJsonText($rawText);
+        if ($cleaned === "") {
+            return null;
         }
-        if ($name === "" || !is_array($methods) || !in_array("generateContent", $methods, true)) {
-            continue;
+        $decoded = json_decode($cleaned, true);
+        if (is_array($decoded)) {
+            return $decoded;
         }
-        $low = strtolower($name);
-        if (strpos($low, "gemini") === false || strpos($low, "flash") === false) {
-            continue;
+        $firstBrace = strpos($cleaned, "{");
+        $lastBrace = strrpos($cleaned, "}");
+        if ($firstBrace !== false && $lastBrace !== false && $lastBrace > $firstBrace) {
+            $sub = substr($cleaned, $firstBrace, $lastBrace - $firstBrace + 1);
+            $decodedSub = json_decode($sub, true);
+            if (is_array($decodedSub)) {
+                return $decodedSub;
+            }
         }
-        if (preg_match('/(image|tts|audio|embedding|robotics|computer-use|live|native|thinking|exp|001|002|2\.0)/i', $low)) {
-            continue;
-        }
-        if (strpos($low, "lite") !== false) {
-            $others[] = $name;
+        logKiranaDiag("JSONParse", "Gagal decode JSON Gemini (" . json_last_error_msg() . "): " . substr($cleaned, 0, 180));
+    } catch (\Throwable $e) {
+        logKiranaDiag("JSONParse", "Exception decode JSON: " . $e->getMessage());
+    }
+    return null;
+}
+
+function matchKiranaFallbackIntent($userMessage, $telemetry, $isFallback = true, $fallbackReason = "local_intent") {
+    $lower = function_exists("mb_strtolower") ? mb_strtolower((string)$userMessage, "UTF-8") : strtolower((string)$userMessage);
+    $clean = preg_replace('/[^\p{L}\p{N}\s]/u', ' ', $lower);
+    $clean = trim(preg_replace('/\s+/', ' ', (string)$clean));
+
+    $flameActive = !empty($telemetry["flame"]);
+    $doorState = (string)($telemetry["door"] ?? "TERTUTUP");
+    $tempValid = !empty($telemetry["tempValid"]);
+    $tempVal = isset($telemetry["temp"]) ? floatval($telemetry["temp"]) : 28.4;
+    $humVal = isset($telemetry["humidity"]) ? floatval($telemetry["humidity"]) : 64.0;
+    $distVal = isset($telemetry["distance"]) ? intval($telemetry["distance"]) : -1;
+
+    if (preg_match('/\b(sebentar|bentar|sesaat|otomatis|auto)\b|2\s*detik|dua\s*detik|keluar\s*masuk/u', $clean)) {
+        $reply = $flameActive
+            ? "Peringatan, sensor api sedang aktif sehingga pintu evakuasi Rumah Joglo tetap terbuka penuh."
+            : "Monggo, pintu Rumah Joglo saya buka selama 2 detik lalu menutup otomatis ya.";
+        return ["ok" => true, "reply" => $reply, "action" => "open_2s", "fallback" => $isFallback, "fallbackReason" => $fallbackReason];
+    }
+
+    if (preg_match('/\b(tutup|tutupin|tutupkan|tutuplah|rapat|rapatkan|kunci|kunciin|kuncilah|close)\b/u', $clean)) {
+        $reply = $flameActive
+            ? "Maaf, bahaya api sedang aktif sehingga pintu evakuasi tidak boleh ditutup."
+            : "Baik, pintu Rumah Joglo sudah saya tutup rapat. Matur nuwun.";
+        return ["ok" => true, "reply" => $reply, "action" => "close", "fallback" => $isFallback, "fallbackReason" => $fallbackReason];
+    }
+
+    if (preg_match('/\b(buka|bukain|bukakan|bukalah|terbuka|open)\b/u', $clean)) {
+        $reply = $flameActive
+            ? "Pintu evakuasi Rumah Joglo memang sudah terbuka penuh karena sensor api aktif."
+            : "Sugeng rawuh, pintu Rumah Joglo saya buka penuh sekarang.";
+        return ["ok" => true, "reply" => $reply, "action" => "open", "fallback" => $isFallback, "fallbackReason" => $fallbackReason];
+    }
+
+    if (strpos($clean, "lampu") !== false) {
+        return [
+            "ok" => true,
+            "reply" => "Maaf, kontrol suara Kirana Dewi khusus untuk pintu servo SG90. Untuk menyalakan lampu LED silakan tekan tombol kartu Lampu ya.",
+            "action" => "none",
+            "fallback" => $isFallback,
+            "fallbackReason" => $fallbackReason,
+        ];
+    }
+
+    if (preg_match('/\b(suhu|panas|dingin|lembab|kelembapan|kelembaban|dht|udara)\b/u', $clean)) {
+        if ($tempValid) {
+            $tempFmt = number_format($tempVal, 1);
+            $humFmt = number_format($humVal, 0);
+            $fireWord = $flameActive ? "darurat" : "aman";
+            $reply = "Sugeng rawuh! Suhu di dalam Rumah Joglo saat ini {$tempFmt} derajat Celsius dengan kelembapan {$humFmt} persen dan sensor api {$fireWord}.";
         } else {
-            $preferred[] = $name;
+            $reply = "Sensor suhu DHT11 Rumah Joglo sedang membaca ulang data, sementara sistem keamanan pintu tetap siaga.";
         }
+        return ["ok" => true, "reply" => $reply, "action" => "none", "fallback" => $isFallback, "fallbackReason" => $fallbackReason];
     }
-    rsort($preferred, SORT_NATURAL);
-    rsort($others, SORT_NATURAL);
-    return array_slice(array_values(array_unique(array_merge($preferred, $others))), 0, 6);
+
+    if (preg_match('/\b(jarak|ultrasonik|dekat)\b/u', $clean)) {
+        $distTxt = $distVal > 0 ? "{$distVal} sentimeter" : "di luar jangkauan";
+        return [
+            "ok" => true,
+            "reply" => "Jarak sensor ultrasonik Rumah Joglo saat ini {$distTxt}. Dekatkan tangan maksimal 10 sentimeter agar pintu membuka otomatis.",
+            "action" => "none",
+            "fallback" => $isFallback,
+            "fallbackReason" => $fallbackReason,
+        ];
+    }
+
+    if (preg_match('/\b(api|kebakaran|darurat|asap)\b/u', $clean)) {
+        $reply = $flameActive
+            ? "Peringatan! Sensor api mendeteksi nyala api dan pintu evakuasi sedang dibuka penuh."
+            : "Kondisi sensor api Rumah Joglo saat ini aman terkendali.";
+        return ["ok" => true, "reply" => $reply, "action" => "none", "fallback" => $isFallback, "fallbackReason" => $fallbackReason];
+    }
+
+    $doorHuman = ($doorState !== "TERTUTUP") ? "terbuka" : "tertutup";
+    $tempFmt = number_format($tempVal, 1);
+    return [
+        "ok" => true,
+        "reply" => "Sugeng rawuh di Rumah Joglo! Saat ini pintu sedang {$doorHuman} dan suhu ruangan {$tempFmt} derajat Celsius. Silakan ucapkan buka pintu, tutup pintu, atau buka sebentar.",
+        "action" => "none",
+        "fallback" => $isFallback,
+        "fallbackReason" => $fallbackReason,
+    ];
 }
 
-function callGeminiKirana($userMessage, $telemetry) {
+function callGeminiKirana($userMessage, $telemetry, $cacheFile) {
+    if (readConfigEnv("GEMINI_MOCK_MODE", "") === "1") {
+        return matchKiranaFallbackIntent($userMessage, $telemetry, false, null);
+    }
+
     $apiKey = readConfigEnv("GEMINI_API_KEY", "");
     if ($apiKey === "" || $apiKey === "your_gemini_api_key_here") {
-        return ["ok" => false, "status" => 200, "error" => "ai_not_configured", "message" => "GEMINI_API_KEY belum diatur di file /var/www/html/.env."];
+        logKiranaDiag("Gemini", "GEMINI_API_KEY belum diatur di .env; beralih ke local intent matcher Kirana Dewi.");
+        return ["ok" => false, "error" => "ai_not_configured"];
     }
 
-    $cacheFile = "/tmp/gemini_active_model.txt";
+    if (strpos($apiKey, "AIza") !== 0) {
+        logKiranaDiag("Gemini", "Peringatan format GEMINI_API_KEY tidak lazim: " . maskApiKeyHint($apiKey));
+    }
+
     $cachedModel = "";
-    if (is_file($cacheFile) && (time() - @filemtime($cacheFile)) < 3600) {
+    if (is_string($cacheFile) && $cacheFile !== "" && is_file($cacheFile) && (time() - @filemtime($cacheFile)) < 3600) {
         $cachedModel = trim((string)@file_get_contents($cacheFile));
     }
 
-    $primaryModel = readConfigEnv("GEMINI_MODEL", "");
-    $discoveredModels = [];
-    if ($cachedModel === "") {
-        $discoveredModels = discoverGeminiFlashModels($apiKey);
+    $primaryModel = readConfigEnv("GEMINI_MODEL", "gemini-2.5-flash");
+    if ($primaryModel === "gemini-3.8-flash" || $primaryModel === "gemini-3.5-flash") {
+        $primaryModel = "gemini-2.5-flash";
     }
 
-    $queue = array_values(array_unique(array_filter(array_merge(
-        [$cachedModel],
-        $discoveredModels,
-        [$primaryModel, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"]
-    ))));
+    $baseUrl = rtrim(readConfigEnv("GEMINI_API_BASE_URL", "https://generativelanguage.googleapis.com"), "/");
+    $candidates = array_values(array_unique(array_filter([
+        $cachedModel,
+        $primaryModel,
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+    ])));
+    $models = array_slice($candidates, 0, 2);
     $systemPrompt = buildKiranaSystemPrompt($telemetry);
+    $deadline = microtime(true) + GEMINI_TIMEOUT_SEC;
+    $lastReason = "gemini_failed";
 
-    $lastHttp = 0;
-    $lastDetail = "";
-    $tried = [];
-    $didRetryDiscover = !empty($discoveredModels);
-
-    while (!empty($queue)) {
-        $model = array_shift($queue);
-        if ($model === "" || isset($tried[$model])) {
-            continue;
+    foreach ($models as $model) {
+        $remaining = $deadline - microtime(true);
+        if ($remaining <= 0.25) {
+            logKiranaDiag("Gemini", "Batas waktu total " . GEMINI_TIMEOUT_SEC . "s habis sebelum model={$model}.");
+            $lastReason = "gemini_timeout";
+            break;
         }
-        $tried[$model] = true;
 
-        $useThinkingZero = (strpos($model, "2.5") !== false);
-        for ($attempt = 0; $attempt < 2; $attempt++) {
-            $genConfig = [
-                "temperature" => 0.6,
-                "maxOutputTokens" => 320,
-                "responseMimeType" => "application/json",
-                "responseSchema" => [
-                    "type" => "OBJECT",
-                    "properties" => [
-                        "reply" => ["type" => "STRING"],
-                        "action" => [
-                            "type" => "STRING",
-                            "enum" => ["none", "open_2s", "open", "close"],
-                        ],
-                    ],
-                    "required" => ["reply", "action"],
-                ],
-            ];
-            if ($useThinkingZero && $attempt === 0) {
-                $genConfig["thinkingConfig"] = ["thinkingBudget" => 0];
-            }
-
-            $payload = json_encode([
-                "system_instruction" => [
-                    "parts" => [["text" => $systemPrompt]],
-                ],
-                "contents" => [
-                    [
-                        "role" => "user",
-                        "parts" => [["text" => $userMessage]],
+        $genConfig = [
+            "temperature" => 0.6,
+            "maxOutputTokens" => 320,
+            "responseMimeType" => "application/json",
+            "responseSchema" => [
+                "type" => "OBJECT",
+                "properties" => [
+                    "reply" => ["type" => "STRING"],
+                    "action" => [
+                        "type" => "STRING",
+                        "enum" => ["none", "open_2s", "open", "close"],
                     ],
                 ],
-                "generationConfig" => $genConfig,
-            ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+                "required" => ["reply", "action"],
+            ],
+        ];
+        if (strpos($model, "2.5") !== false) {
+            $genConfig["thinkingConfig"] = ["thinkingBudget" => 0];
+        }
 
-            $url = "https://generativelanguage.googleapis.com/v1beta/models/" . rawurlencode($model) . ":generateContent";
-            $res = httpPostJson($url, $payload, [
-                "Content-Type: application/json",
-                "x-goog-api-key: " . $apiKey,
-            ], 20);
+        $payload = json_encode([
+            "system_instruction" => [
+                "parts" => [["text" => $systemPrompt]],
+            ],
+            "contents" => [
+                [
+                    "role" => "user",
+                    "parts" => [["text" => $userMessage]],
+                ],
+            ],
+            "generationConfig" => $genConfig,
+        ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 
-            $resp = $res["body"];
-            $httpCode = (int)$res["status"];
-            $lastHttp = $httpCode;
-            $lastDetail = (string)($res["error"] ?? "");
+        $url = $baseUrl . "/v1beta/models/" . rawurlencode($model) . ":generateContent";
+        $t0 = microtime(true);
+        $res = httpPostJson($url, $payload, [
+            "Content-Type: application/json",
+            "x-goog-api-key: " . $apiKey,
+        ], $remaining);
+        $elapsedMs = (int)round((microtime(true) - $t0) * 1000);
 
-            if ($resp === false || $httpCode === 404 || $httpCode === 429 || $httpCode === 503) {
-                if (is_string($resp) && $resp !== "") {
-                    $errJson = json_decode($resp, true);
-                    if (is_array($errJson) && !empty($errJson["error"]["message"])) {
-                        $lastDetail = (string)$errJson["error"]["message"];
-                    }
-                }
-                if ($cachedModel !== "" && $model === $cachedModel) {
-                    @unlink($cacheFile);
-                }
-                if (!$didRetryDiscover) {
-                    $didRetryDiscover = true;
-                    foreach (discoverGeminiFlashModels($apiKey) as $dm) {
-                        if (!isset($tried[$dm])) {
-                            $queue[] = $dm;
-                        }
-                    }
-                }
+        $resp = $res["body"];
+        $httpCode = (int)($res["status"] ?? 0);
+        $errMsg = (string)($res["error"] ?? "");
+        $timedOut = !empty($res["timedOut"]);
+
+        if ($timedOut) {
+            logKiranaDiag("Gemini", "Timeout setelah {$elapsedMs} ms pada model={$model} (batas " . GEMINI_TIMEOUT_SEC . "s).");
+            $lastReason = "gemini_timeout";
+            break;
+        }
+
+        if ($resp === false || $httpCode < 200 || $httpCode >= 300) {
+            $bodySnippet = is_string($resp) ? trim(preg_replace('/\s+/', ' ', substr($resp, 0, 260))) : "";
+            logKiranaDiag(
+                "Gemini",
+                "Gagal HTTP {$httpCode} model={$model} ({$elapsedMs} ms) key=" . maskApiKeyHint($apiKey) . " err=\"{$errMsg}\" body=\"{$bodySnippet}\""
+            );
+            if ($cachedModel !== "" && $model === $cachedModel && is_string($cacheFile) && $cacheFile !== "") {
+                @unlink($cacheFile);
+            }
+            $lastReason = $httpCode > 0 ? "http_{$httpCode}" : "network_error";
+            if (in_array($httpCode, [400, 401, 403], true) && stripos($bodySnippet, "API key") !== false) {
                 break;
             }
-
-            if ($httpCode < 200 || $httpCode >= 300) {
-                $errJson = json_decode((string)$resp, true);
-                if (is_array($errJson) && !empty($errJson["error"]["message"])) {
-                    $lastDetail = (string)$errJson["error"]["message"];
-                }
-                if (stripos($lastDetail, "API key") !== false) {
-                    $queue = [];
-                    break;
-                }
-                if ($httpCode === 400 && $useThinkingZero && $attempt === 0) {
-                    continue;
-                }
-                break;
-            }
-
-            $decoded = json_decode((string)$resp, true);
-            $parts = $decoded["candidates"][0]["content"]["parts"] ?? [];
-            $rawText = "";
-            if (is_array($parts)) {
-                foreach ($parts as $part) {
-                    if (!empty($part["thought"])) {
-                        continue;
-                    }
-                    if (isset($part["text"]) && is_string($part["text"]) && trim($part["text"]) !== "") {
-                        $rawText = $part["text"];
-                        break;
-                    }
-                }
-            }
-            $parsed = is_string($rawText) ? json_decode($rawText, true) : null;
-            if (!is_array($parsed) && is_string($rawText) && preg_match('/\{.*\}/s', $rawText, $m)) {
-                $parsed = json_decode($m[0], true);
-            }
-            if (is_array($parsed) && isset($parsed["reply"])) {
-                $reply = sanitizeChatReply($parsed["reply"]);
-                $action = strtolower(trim((string)($parsed["action"] ?? "none")));
-                if (!in_array($action, ["none", "open_2s", "open", "close"], true)) {
-                    $action = "none";
-                }
-                if ($reply !== "") {
-                    @file_put_contents($cacheFile, $model);
-                    return ["ok" => true, "reply" => $reply, "action" => $action, "model" => $model];
-                }
+            if (in_array($httpCode, [404, 503], true) && ($deadline - microtime(true)) > 1.0) {
+                continue;
             }
             break;
         }
+
+        $decoded = json_decode((string)$resp, true);
+        $parts = $decoded["candidates"][0]["content"]["parts"] ?? [];
+        $rawText = "";
+        if (is_array($parts)) {
+            foreach ($parts as $part) {
+                if (!empty($part["thought"])) {
+                    continue;
+                }
+                if (isset($part["text"]) && is_string($part["text"]) && trim($part["text"]) !== "") {
+                    $rawText = $part["text"];
+                    break;
+                }
+            }
+        }
+
+        $parsed = parseGeminiKiranaJson($rawText);
+        if (is_array($parsed) && isset($parsed["reply"])) {
+            $reply = sanitizeChatReply($parsed["reply"]);
+            $action = strtolower(trim((string)($parsed["action"] ?? "none")));
+            if (!in_array($action, ["none", "open_2s", "open", "close"], true)) {
+                $action = "none";
+            }
+            if ($reply !== "") {
+                if (is_string($cacheFile) && $cacheFile !== "") {
+                    @file_put_contents($cacheFile, $model);
+                }
+                return ["ok" => true, "reply" => $reply, "action" => $action, "fallback" => false, "model" => $model];
+            }
+        }
+
+        logKiranaDiag("Gemini", "Respons model={$model} tidak memuat reply JSON valid: " . substr($rawText, 0, 180));
+        $lastReason = "empty_reply";
+        break;
     }
 
-    $shortDetail = trim(preg_replace('/\s+/', ' ', substr($lastDetail, 0, 140)));
-    if (stripos($shortDetail, "API key") !== false) {
-        $msg = "API Key Gemini di /var/www/html/.env tidak valid.";
-    } elseif ($lastHttp === 429) {
-        $msg = "Kuota Gemini API sedang penuh (HTTP 429), coba beberapa saat lagi.";
-    } elseif ($shortDetail !== "") {
-        $msg = "Gemini error (HTTP {$lastHttp}): {$shortDetail}";
-    } else {
-        $msg = "Kirana Dewi gagal menghubungi Gemini (HTTP {$lastHttp}).";
+    return ["ok" => false, "error" => $lastReason];
+}
+
+function forceKillProcess($proc) {
+    if (!is_resource($proc)) {
+        return;
     }
-    return [
-        "ok" => false,
-        "status" => 200,
-        "error" => "gemini_failed",
-        "upstreamStatus" => $lastHttp,
-        "message" => $msg,
-    ];
+    $st = @proc_get_status($proc);
+    if (is_array($st) && !empty($st["running"])) {
+        $pid = intval($st["pid"] ?? 0);
+        if (DIRECTORY_SEPARATOR === "\\" && $pid > 0 && function_exists("exec")) {
+            @exec("taskkill /F /T /PID {$pid} >NUL 2>&1");
+        }
+        @proc_terminate($proc, 9);
+    }
 }
 
 function synthesizeEdgeTtsDataUri($text) {
     $clean = trim((string)$text);
-    if ($clean === "") {
+    if ($clean === "" || readConfigEnv("DISABLE_EDGE_TTS", "") === "1") {
         return null;
     }
-    $scriptCandidates = [
-        __DIR__ . "/edge_tts_synth.py",
-        __DIR__ . "/tools/edge_tts_synth.py",
-        dirname(__DIR__) . "/tools/edge_tts_synth.py",
-    ];
+    if (!function_exists("proc_open")) {
+        logKiranaDiag("edge-tts", "Fungsi proc_open dinonaktifkan di php.ini; mengembalikan audio=null.");
+        return null;
+    }
+
+    $customScript = readConfigEnv("EDGE_TTS_SYNTH_SCRIPT", "");
+    $scriptCandidates = $customScript !== ""
+        ? [$customScript]
+        : [
+            __DIR__ . "/edge_tts_synth.py",
+            __DIR__ . "/tools/edge_tts_synth.py",
+            dirname(__DIR__) . "/tools/edge_tts_synth.py",
+        ];
     $scriptPath = null;
     foreach ($scriptCandidates as $cand) {
         if (is_file($cand)) {
@@ -577,59 +729,122 @@ function synthesizeEdgeTtsDataUri($text) {
         }
     }
     if ($scriptPath === null) {
+        logKiranaDiag("edge-tts", "Skrip edge_tts_synth.py tidak ditemukan; mengembalikan audio=null.");
         return null;
     }
 
     $voice = readConfigEnv("EDGE_TTS_VOICE", "id-ID-GadisNeural");
     $rate = readConfigEnv("EDGE_TTS_RATE", "+5%");
-    $pyBins = DIRECTORY_SEPARATOR === "\\" ? ["python", "python3"] : ["python3", "python"];
+    $customPy = readConfigEnv("EDGE_TTS_PYTHON", "");
+    if ($customPy !== "") {
+        $pyBins = [$customPy];
+    } else {
+        $pyBins = DIRECTORY_SEPARATOR === "\\" ? ["python", "python3"] : ["python3", "python"];
+    }
+
+    $deadline = microtime(true) + EDGE_TTS_TIMEOUT_SEC;
 
     foreach ($pyBins as $py) {
+        if (microtime(true) >= $deadline) {
+            break;
+        }
         $cmd = [$py, $scriptPath, $voice, $rate];
         $descriptors = [
             0 => ["pipe", "r"],
             1 => ["pipe", "w"],
             2 => ["pipe", "w"],
         ];
+        $t0 = microtime(true);
         $proc = @proc_open($cmd, $descriptors, $pipes);
         if (!is_resource($proc)) {
             continue;
         }
-        fwrite($pipes[0], $clean);
-        fclose($pipes[0]);
+
+        stream_set_blocking($pipes[0], false);
+        @fwrite($pipes[0], $clean);
+        @fclose($pipes[0]);
         stream_set_blocking($pipes[1], false);
         stream_set_blocking($pipes[2], false);
 
         $stdout = "";
-        $deadline = microtime(true) + 7.0;
-        while (microtime(true) < $deadline) {
-            $chunk = fread($pipes[1], 16384);
-            if ($chunk !== false && $chunk !== "") {
-                $stdout .= $chunk;
+        $stderr = "";
+        $timedOut = false;
+
+        while (true) {
+            $remSec = $deadline - microtime(true);
+            if ($remSec <= 0) {
+                $timedOut = true;
+                break;
             }
-            @fread($pipes[2], 8192);
-            $status = proc_get_status($proc);
-            if (!$status["running"]) {
-                $rest = stream_get_contents($pipes[1]);
-                if ($rest !== false) {
-                    $stdout .= $rest;
+            $readStreams = [];
+            if (!feof($pipes[1])) {
+                $readStreams[] = $pipes[1];
+            }
+            if (!feof($pipes[2])) {
+                $readStreams[] = $pipes[2];
+            }
+            if (!empty($readStreams)) {
+                $w = null;
+                $e = null;
+                $waitUs = min(100000, max(5000, (int)round($remSec * 1000000)));
+                @stream_select($readStreams, $w, $e, 0, $waitUs);
+                foreach ($readStreams as $rs) {
+                    $chunk = @fread($rs, 16384);
+                    if ($chunk !== false && $chunk !== "") {
+                        if ($rs === $pipes[1]) {
+                            $stdout .= $chunk;
+                        } else {
+                            $stderr .= $chunk;
+                        }
+                    }
+                }
+            } else {
+                usleep(20000);
+            }
+
+            $status = @proc_get_status($proc);
+            if (!is_array($status) || empty($status["running"])) {
+                $restOut = @stream_get_contents($pipes[1]);
+                if (is_string($restOut) && $restOut !== "") {
+                    $stdout .= $restOut;
+                }
+                $restErr = @stream_get_contents($pipes[2]);
+                if (is_string($restErr) && $restErr !== "") {
+                    $stderr .= $restErr;
                 }
                 break;
             }
-            usleep(30000);
         }
-        $finalStatus = proc_get_status($proc);
-        if ($finalStatus["running"]) {
-            @proc_terminate($proc);
+
+        if ($timedOut) {
+            forceKillProcess($proc);
         }
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $exitCode = proc_close($proc);
+        @fclose($pipes[1]);
+        @fclose($pipes[2]);
+        $exitCode = @proc_close($proc);
+        $elapsedMs = (int)round((microtime(true) - $t0) * 1000);
+
+        if ($timedOut) {
+            logKiranaDiag("edge-tts", "Timeout > " . EDGE_TTS_TIMEOUT_SEC . "s ({$elapsedMs} ms) pada {$py}; mengembalikan audio=null.");
+            return null;
+        }
+
         $b64 = trim($stdout);
         if ($exitCode === 0 && $b64 !== "") {
             return "data:audio/mpeg;base64," . $b64;
         }
+
+        $errSnippet = trim(preg_replace('/\s+/', ' ', substr($stderr, 0, 260)));
+        if ($exitCode === 127 || $exitCode === 9009 || stripos($errSnippet, "not found") !== false || stripos($errSnippet, "not recognized") !== false) {
+            logKiranaDiag("edge-tts", "Runtime {$py} tidak ditemukan (exit={$exitCode}): {$errSnippet}");
+            continue;
+        }
+
+        logKiranaDiag("edge-tts", "Gagal generate audio dengan {$py} (exit={$exitCode}, {$elapsedMs} ms): " . ($errSnippet !== "" ? $errSnippet : "stdout kosong"));
+        return null;
     }
+
+    logKiranaDiag("edge-tts", "Tidak ada runtime Python/edge-tts yang berhasil; mengembalikan audio=null.");
     return null;
 }
 
@@ -679,7 +894,7 @@ if ($method === "GET" && ($uri === "/stand-login" || $uri === "/stand-login.html
 
 // 2. Admin Auth Endpoints
 if ($method === "POST" && strpos($uri, "/api/admin/login") !== false) {
-    $rawBody = file_get_contents("php://input");
+    $rawBody = readRequestBodyRaw();
     $json = $rawBody ? json_decode($rawBody, true) : [];
     $pin = is_array($json) ? trim((string)($json["pin"] ?? "")) : "";
     $ip = (string)($_SERVER["REMOTE_ADDR"] ?? "unknown");
@@ -759,7 +974,7 @@ if ($method === "POST" && strpos($uri, "/api/admin/logout") !== false) {
 
 // 3. Guest Session Endpoints
 if ($method === "POST" && strpos($uri, "/api/guest/start") !== false) {
-    $rawBody = file_get_contents("php://input");
+    $rawBody = readRequestBodyRaw();
     $json = $rawBody ? json_decode($rawBody, true) : [];
     $rawName = is_array($json) ? ($json["name"] ?? "") : "";
     $name = sanitizeGuestName($rawName);
@@ -828,6 +1043,9 @@ if ($isRevokeRequest) {
 
 // 3.5 AI Interactive Chat Endpoint (Gemini + Edge-TTS)
 if ($method === "POST" && strpos($uri, "/api/ai/chat") !== false) {
+    $GLOBALS["jogloInAiChat"] = true;
+    @set_time_limit(20);
+    $userMsg = "";
     try {
         $isAdminChat = isAdminValid($aFile);
         $guestTokenChat = extractGuestToken($isAdminChat);
@@ -842,8 +1060,8 @@ if ($method === "POST" && strpos($uri, "/api/ai/chat") !== false) {
             }
         }
 
-        $rawBody = file_get_contents("php://input");
-        $json = $rawBody ? json_decode($rawBody, true) : [];
+        $rawBody = readRequestBodyRaw();
+        $json = $rawBody !== "" ? json_decode($rawBody, true) : [];
         $rawMsg = is_array($json) ? ($json["message"] ?? "") : "";
         $userMsg = trim(preg_replace('/\s+/', ' ', strip_tags((string)$rawMsg)));
         if ($userMsg === "") {
@@ -856,18 +1074,39 @@ if ($method === "POST" && strpos($uri, "/api/ai/chat") !== false) {
         }
 
         $telemetryNow = readTelemetry($tFile);
-        $ai = callGeminiKirana($userMsg, $telemetryNow);
-        if (empty($ai["ok"])) {
-            sendJson(200, [
-                "ok" => false,
-                "error" => (string)($ai["error"] ?? "ai_error"),
-                "upstreamStatus" => intval($ai["upstreamStatus"] ?? 0),
-                "message" => (string)($ai["message"] ?? "Gagal menghubungi Kirana Dewi."),
-            ]);
+        $preFallback = matchKiranaFallbackIntent($userMsg, $telemetryNow, true, "php_fatal_shutdown");
+        $GLOBALS["jogloAiFallbackMsg"] = $preFallback["reply"];
+
+        // Stage 1: Isolated Gemini Brain Call (<= 8s) + Automatic Local Intent Fallback
+        $ai = null;
+        try {
+            $ai = callGeminiKirana($userMsg, $telemetryNow, $mCacheFile);
+        } catch (\Throwable $gemEx) {
+            logKiranaDiag("GeminiBoundary", "Exception callGeminiKirana: " . $gemEx->getMessage());
+            $ai = ["ok" => false, "error" => "gemini_exception"];
         }
 
-        $reply = (string)$ai["reply"];
-        $action = (string)$ai["action"];
+        $isFallback = false;
+        $fallbackReason = null;
+        if (!is_array($ai) || empty($ai["ok"])) {
+            $fallbackReason = is_array($ai) && !empty($ai["error"]) ? (string)$ai["error"] : "gemini_unavailable";
+            $ai = matchKiranaFallbackIntent($userMsg, $telemetryNow, true, $fallbackReason);
+            $isFallback = true;
+        } else {
+            $isFallback = !empty($ai["fallback"]);
+            $fallbackReason = $ai["fallbackReason"] ?? null;
+        }
+
+        $reply = sanitizeChatReply($ai["reply"] ?? "");
+        if ($reply === "") {
+            $reply = "Sugeng rawuh di Rumah Joglo. Silakan ucapkan buka pintu, tutup pintu, atau buka sebentar.";
+        }
+        $action = strtolower(trim((string)($ai["action"] ?? "none")));
+        if (!in_array($action, ["none", "open_2s", "open", "close"], true)) {
+            $action = "none";
+        }
+
+        // Stage 2: Isolated Hardware Door Dispatch
         $actionExecuted = false;
         $actionBlockedReason = null;
         $flameActive = !empty($telemetryNow["flame"]);
@@ -903,44 +1142,74 @@ if ($method === "POST" && strpos($uri, "/api/ai/chat") !== false) {
                         "message" => "Tunggu sebentar (jeda {$retry} detik).",
                     ]);
                 }
-                file_put_contents($cFile, $cmdMap[$action]);
-                $actionExecuted = true;
+                if (@file_put_contents($cFile, $cmdMap[$action]) !== false) {
+                    $actionExecuted = true;
+                } else {
+                    logKiranaDiag("DoorAction", "Gagal menulis perintah ke {$cFile}");
+                    $actionBlockedReason = "storage_error";
+                }
             } else {
-                file_put_contents($cFile, $cmdMap[$action]);
-                $actionExecuted = true;
+                if (@file_put_contents($cFile, $cmdMap[$action]) !== false) {
+                    $actionExecuted = true;
+                } else {
+                    logKiranaDiag("DoorAction", "Gagal menulis perintah ke {$cFile}");
+                    $actionBlockedReason = "storage_error";
+                }
             }
         }
 
         if ($actionExecuted) {
-            $prevMtime = file_exists($tFile) ? filemtime($tFile) : 0;
-            $deadline = microtime(true) + 0.55;
-            while (microtime(true) < $deadline) {
-                usleep(40000);
+            $prevMtime = file_exists($tFile) ? @filemtime($tFile) : 0;
+            $deadlineAck = microtime(true) + 0.35;
+            while (microtime(true) < $deadlineAck) {
+                usleep(35000);
                 clearstatcache(true, $cFile);
                 clearstatcache(true, $tFile);
-                if (!file_exists($cFile) && file_exists($tFile) && filemtime($tFile) > $prevMtime) {
+                if (!file_exists($cFile) && file_exists($tFile) && @filemtime($tFile) > $prevMtime) {
                     break;
                 }
             }
         }
 
-        $audioDataUri = synthesizeEdgeTtsDataUri($reply);
+        // Stage 3: Isolated Non-Blocking edge-tts Generation (<= 6s)
+        $audioDataUri = null;
+        try {
+            $audioDataUri = synthesizeEdgeTtsDataUri($reply);
+        } catch (\Throwable $ttsEx) {
+            logKiranaDiag("edge-tts", "Exception synthesizeEdgeTtsDataUri: " . $ttsEx->getMessage());
+            $audioDataUri = null;
+        }
+
         $latestStatus = readTelemetry($tFile);
         sendJson(200, [
             "ok" => true,
+            "fallback" => $isFallback,
+            "fallbackReason" => $fallbackReason,
             "reply" => $reply,
             "action" => $action,
             "actionExecuted" => $actionExecuted,
             "actionBlockedReason" => $actionBlockedReason,
+            "audio" => $audioDataUri,
             "audioDataUri" => $audioDataUri,
             "ttsOk" => ($audioDataUri !== null),
             "status" => $latestStatus,
         ]);
     } catch (\Throwable $e) {
+        logKiranaDiag("ChatFatalBoundary", "Fallback darurat /api/ai/chat: " . $e->getMessage());
+        $safeTelemetry = readTelemetry($tFile);
+        $fb = matchKiranaFallbackIntent($userMsg, $safeTelemetry, true, "server_exception");
         sendJson(200, [
-            "ok" => false,
-            "error" => "server_exception",
-            "message" => "Server AI mengalami gangguan: " . $e->getMessage(),
+            "ok" => true,
+            "fallback" => true,
+            "fallbackReason" => "server_exception",
+            "reply" => $fb["reply"],
+            "action" => "none",
+            "actionExecuted" => false,
+            "actionBlockedReason" => null,
+            "audio" => null,
+            "audioDataUri" => null,
+            "ttsOk" => false,
+            "status" => $safeTelemetry,
         ]);
     }
 }

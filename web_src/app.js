@@ -15,6 +15,8 @@
   let lastData = null;
   let pollTimer = null;
   let pollController = null;
+  let isPollingStatus = false;
+  let consecutivePollErrors = 0;
   let stateVersion = 0;
   let doorHoldUntil = 0;
   let expectedDoorMode = null;
@@ -48,9 +50,13 @@
     <circle cx="10" cy="12" r="1" fill="currentColor"/>
   `;
 
-  async function fetchJson(path, externalController, fetchOpts) {
+  async function fetchJson(path, externalController, fetchOpts, timeoutMs = 3000) {
     const controller = externalController || new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3000);
+    let didTimeout = false;
+    const timeout = setTimeout(() => {
+      didTimeout = true;
+      controller.abort();
+    }, timeoutMs);
     const opts = Object.assign({
       cache: 'no-store',
       credentials: 'same-origin',
@@ -74,6 +80,11 @@
         throw err;
       }
       return data;
+    } catch (err) {
+      if (didTimeout && err && typeof err === 'object') {
+        err.isTimeout = true;
+      }
+      throw err;
     } finally {
       clearTimeout(timeout);
     }
@@ -159,12 +170,18 @@
     pollTimer = setTimeout(pollStatus, delayMs);
   }
 
+  function computePollBackoffMs(errorCount) {
+    const exp = Math.min(4, Math.max(1, errorCount));
+    return Math.min(3000, Math.round(CONFIG.POLL_INTERVAL_MS * Math.pow(1.75, exp)));
+  }
+
   function abortActivePoll() {
     if (pollTimer) {
       clearTimeout(pollTimer);
       pollTimer = null;
     }
     if (pollController) {
+      pollController._cancelledByApp = true;
       pollController.abort();
       pollController = null;
     }
@@ -187,28 +204,51 @@
 
   async function pollStatus() {
     pollTimer = null;
+    if (isPollingStatus) return;
+    if (document.visibilityState === 'hidden') {
+      schedulePoll(1600);
+      return;
+    }
+
+    isPollingStatus = true;
     const myVersion = stateVersion;
     const ctrl = new AbortController();
     pollController = ctrl;
+    let nextDelay = CONFIG.POLL_INTERVAL_MS;
+
     try {
-      const data = await fetchJson('/api/status', ctrl);
-      if (myVersion === stateVersion) {
+      const data = await fetchJson('/api/status', ctrl, null, 3000);
+      consecutivePollErrors = 0;
+      if (myVersion === stateVersion && data) {
         applyConnectivityState(data);
         if (typeof data.door === 'string') {
           renderDashboard(data);
         }
       }
     } catch (err) {
-      if (err && err.name === 'AbortError') return;
-      if (myVersion === stateVersion) {
+      if (ctrl._cancelledByApp || (err && err.name === 'AbortError' && !err.isTimeout)) {
+        return;
+      }
+      consecutivePollErrors += 1;
+      nextDelay = computePollBackoffMs(consecutivePollErrors);
+      if (myVersion === stateVersion && consecutivePollErrors >= 2) {
         updateConnectionPill('is-disconnected', 'Terputus', 'Server tidak merespons');
         showConnectionBanner('Koneksi server terputus', true, 'Periksa jaringan Wi-Fi atau status server');
       }
     } finally {
       if (pollController === ctrl) pollController = null;
-      if (!pollTimer) schedulePoll();
+      isPollingStatus = false;
+      if (!pollTimer && !ctrl._cancelledByApp) {
+        schedulePoll(nextDelay);
+      }
     }
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !isPollingStatus) {
+      schedulePoll(80);
+    }
+  });
 
   function applyDoorVisual(doorMode, isEvacuation) {
     const doorBadge = $('doorIconBadge');
@@ -663,9 +703,11 @@
 
   let welcomeHideTimer = null;
   let reactionTimer = null;
+  let speechFallbackSafetyTimer = null;
   let isWelcomePlaying = false;
   let isTourAudioPlaying = false;
   let isChatAudioPlaying = false;
+  let isBrowserSpeechPlaying = false;
   let isTourVoiceEnabled = true;
   let tourIndex = -1;
   let activeSpotlightEl = null;
@@ -863,7 +905,12 @@
     let rawEnergy = 0;
     if (isWelcomePlaying) rawEnergy = Math.max(rawEnergy, readMediaEnergy(audioWelcome));
     if (isTourAudioPlaying) rawEnergy = Math.max(rawEnergy, readMediaEnergy(audioTour));
-    if (isChatAudioPlaying) rawEnergy = Math.max(rawEnergy, readMediaEnergy(audioKiranaChat));
+    if (isChatAudioPlaying) {
+      const mediaEnergy = isBrowserSpeechPlaying
+        ? (0.34 + 0.24 * Math.abs(Math.sin(now * 0.011)))
+        : readMediaEnergy(audioKiranaChat);
+      rawEnergy = Math.max(rawEnergy, mediaEnergy);
+    }
 
     const attackAlpha = 1 - Math.exp(-dt * 24);
     const releaseAlpha = 1 - Math.exp(-dt * 12);
@@ -985,6 +1032,16 @@
   }
 
   function stopChatAudio() {
+    if (speechFallbackSafetyTimer) {
+      clearTimeout(speechFallbackSafetyTimer);
+      speechFallbackSafetyTimer = null;
+    }
+    isBrowserSpeechPlaying = false;
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch (_e) {}
+    }
     if (audioKiranaChat) {
       audioKiranaChat.pause();
       audioKiranaChat.currentTime = 0;
@@ -1406,6 +1463,50 @@
     }
   }
 
+  function speakBrowserFallback(text) {
+    if (typeof window === 'undefined' || !window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== 'function') {
+      return false;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new window.SpeechSynthesisUtterance(text);
+      utter.lang = 'id-ID';
+      utter.rate = 1.03;
+      utter.pitch = 1.05;
+      const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      const idVoice = voices.find(v => v && /^id[-_]|^in[-_]/i.test(v.lang || ''));
+      if (idVoice) utter.voice = idVoice;
+
+      const finishSpeech = () => {
+        if (speechFallbackSafetyTimer) {
+          clearTimeout(speechFallbackSafetyTimer);
+          speechFallbackSafetyTimer = null;
+        }
+        isBrowserSpeechPlaying = false;
+        setChatAudioUi(false);
+        if (guideReaction && !guideReaction.hidden) {
+          scheduleReactionAutoDismiss(2400);
+        }
+      };
+
+      utter.onstart = () => {
+        isBrowserSpeechPlaying = true;
+        setChatAudioUi(true);
+        ensureRigRunning();
+      };
+      utter.onend = finishSpeech;
+      utter.onerror = finishSpeech;
+
+      const safetyMs = Math.min(9000, Math.max(4500, text.length * 75));
+      speechFallbackSafetyTimer = setTimeout(finishSpeech, safetyMs);
+      window.speechSynthesis.speak(utter);
+      return true;
+    } catch (_err) {
+      isBrowserSpeechPlaying = false;
+      return false;
+    }
+  }
+
   function triggerKiranaChatReply(replyText, audioDataUri) {
     const text = String(replyText || '').trim();
     if (!text) return;
@@ -1418,7 +1519,13 @@
       forceBanner: true,
       autoDismissMs: hasAudio ? 0 : 6000,
     });
-    if (!hasAudio) return;
+    if (!hasAudio) {
+      if (speakBrowserFallback(text) && reactionTimer) {
+        clearTimeout(reactionTimer);
+        reactionTimer = null;
+      }
+      return;
+    }
 
     ensureAudioAnalyser(audioKiranaChat);
     if (audioCtx && audioCtx.state === 'suspended') {
@@ -1434,7 +1541,9 @@
         ensureRigRunning();
       }).catch(() => {
         setChatAudioUi(false);
-        scheduleReactionAutoDismiss(5800);
+        if (!speakBrowserFallback(text)) {
+          scheduleReactionAutoDismiss(5800);
+        }
       });
     }
   }
@@ -1917,6 +2026,8 @@
 
   const VOICE_IDLE_LABEL = 'Ketuk & ucapkan perintah';
   const VOICE_COOLDOWN_MS = 2000;
+  const VOICE_ERROR_RESET_MS = 3000;
+  const VOICE_TOAST_DURATION_MS = 3000;
   let voiceResetTimer = null;
   let voiceToastTimer = null;
   let voiceToastHideTimer = null;
@@ -1931,20 +2042,38 @@
     });
   }
 
-  function showVoiceToast(message) {
+  function hideVoiceToast() {
+    if (!voiceToast) return;
+    if (voiceToastTimer) {
+      clearTimeout(voiceToastTimer);
+      voiceToastTimer = null;
+    }
+    if (voiceToastHideTimer) {
+      clearTimeout(voiceToastHideTimer);
+      voiceToastHideTimer = null;
+    }
+    voiceToast.classList.remove('is-visible');
+    voiceToast.hidden = true;
+  }
+
+  function showVoiceToast(message, durationMs = VOICE_TOAST_DURATION_MS) {
     if (!voiceToast || !message) return;
     if (voiceToastTimer) clearTimeout(voiceToastTimer);
     if (voiceToastHideTimer) clearTimeout(voiceToastHideTimer);
+    const totalMs = Math.max(800, Number(durationMs) || VOICE_TOAST_DURATION_MS);
+    const fadeOutAtMs = Math.max(400, totalMs - 220);
     voiceToast.textContent = message;
     voiceToast.hidden = false;
     void voiceToast.offsetWidth;
     voiceToast.classList.add('is-visible');
     voiceToastTimer = setTimeout(() => {
+      voiceToastTimer = null;
       voiceToast.classList.remove('is-visible');
-      voiceToastHideTimer = setTimeout(() => {
-        voiceToast.hidden = true;
-      }, 240);
-    }, 2800);
+    }, fadeOutAtMs);
+    voiceToastHideTimer = setTimeout(() => {
+      voiceToastHideTimer = null;
+      voiceToast.hidden = true;
+    }, totalMs);
   }
 
   function setVoiceState(mode, statusMsg, transcriptMsg) {
@@ -1955,15 +2084,18 @@
     const listening = mode === 'listening';
     const thinking = mode === 'thinking';
     const success = mode === 'success';
+    const isError = mode === 'error';
     if (cardVoice) {
       cardVoice.classList.toggle('is-listening', listening);
       cardVoice.classList.toggle('is-thinking', thinking);
       cardVoice.classList.toggle('is-success', success);
+      cardVoice.classList.toggle('is-error', isError);
     }
     if (btnVoiceMic) {
       btnVoiceMic.classList.toggle('is-listening', listening);
       btnVoiceMic.classList.toggle('is-thinking', thinking);
       btnVoiceMic.classList.toggle('is-success', success);
+      btnVoiceMic.classList.toggle('is-error', isError);
       btnVoiceMic.setAttribute('aria-pressed', listening ? 'true' : 'false');
     }
     if (voiceStatusText && typeof statusMsg === 'string') {
@@ -1976,16 +2108,16 @@
       voiceResetTimer = setTimeout(() => {
         setVoiceState('idle', VOICE_IDLE_LABEL, '');
       }, 2200);
-    } else if (mode === 'error') {
+    } else if (isError) {
       voiceResetTimer = setTimeout(() => {
         setVoiceState('idle', VOICE_IDLE_LABEL, '');
-      }, 2400);
+      }, VOICE_ERROR_RESET_MS);
     }
   }
 
   async function requestKiranaChat(message) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 25000);
+    const timer = setTimeout(() => controller.abort(), 16000);
     try {
       const res = await fetch(`${CONFIG.ESP32_BASE_URL}/api/ai/chat`, {
         method: 'POST',
@@ -2028,6 +2160,7 @@
       return;
     }
 
+    hideVoiceToast();
     isVoiceThinking = true;
     lastVoiceCmdAt = now;
     setVoiceControlsDisabled(true);
@@ -2051,12 +2184,13 @@
         const label = res.data.actionExecuted
           ? aiActionDoneLabel(res.data.action)
           : 'Kirana Dewi menjawab';
+        const audioSrc = res.data.audio || res.data.audioDataUri || null;
         setVoiceState('success', label, quoted);
-        triggerKiranaChatReply(res.data.reply, res.data.audioDataUri);
+        triggerKiranaChatReply(res.data.reply, audioSrc);
         return;
       }
 
-      // Fallback langsung ke parser SG90 bila Gemini API key belum dipasang
+      // Fallback langsung ke parser SG90 bila respons server tidak valid
       const parsed = window.JogloVoice ? window.JogloVoice.parseCommand(clean) : null;
       if (parsed && parsed.target === 'door') {
         if (lastData && lastData.flame) {
@@ -2071,9 +2205,9 @@
 
       const fallbackMsg = (res.data && res.data.message)
         || (res.status >= 500
-          ? `Server AI sedang error (HTTP ${res.status})`
+          ? `Server AI sedang sibuk (HTTP ${res.status})`
           : "Perintah tidak dikenali, coba 'Buka pintu'");
-      showVoiceToast(fallbackMsg);
+      showVoiceToast(fallbackMsg, VOICE_TOAST_DURATION_MS);
       setVoiceState('error', fallbackMsg, quoted);
     } catch (_err) {
       const parsed = window.JogloVoice ? window.JogloVoice.parseCommand(clean) : null;
@@ -2081,7 +2215,7 @@
         executeDoorAction(parsed.action, true);
         setVoiceState('success', parsed.doneLabel || parsed.label, quoted);
       } else {
-        showVoiceToast('Gagal menghubungi Kirana Dewi. Coba lagi.');
+        showVoiceToast('Gagal menghubungi Kirana Dewi. Coba lagi.', VOICE_TOAST_DURATION_MS);
         setVoiceState('error', 'Koneksi AI terganggu', quoted);
       }
     } finally {

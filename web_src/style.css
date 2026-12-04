@@ -13,7 +13,7 @@
   --border-control-hover: #9CA3AF;
 
   --ink-primary: #111827;
-  --ink-secondary: #6B7280;
+  --ink-secondary: #555B66;
   --ink-on-muted: #374151;
 
   --accent: #A84A28;
@@ -1206,6 +1206,15 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   color: #15803D;
 }
 
+.card-voice.is-error .voice-status-text {
+  color: #B91C1C;
+}
+
+.voice-mic-btn.is-error {
+  background-color: #B91C1C;
+  box-shadow: 0 6px 16px rgba(185, 28, 28, 0.24);
+}
+
 .voice-inline-wave {
   display: none;
   align-items: center;
@@ -1326,20 +1335,22 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 .voice-toast {
   position: fixed;
   left: 50%;
-  bottom: calc(82px + env(safe-area-inset-bottom));
-  z-index: 90;
-  max-width: calc(100vw - 32px);
+  top: calc(16px + env(safe-area-inset-top));
+  z-index: 95;
+  max-width: min(420px, calc(100vw - 32px));
   padding: 10px 16px;
-  border-radius: 999px;
-  background-color: #111827;
+  border-radius: 14px;
+  background-color: #1F2937;
   color: #FFFFFF;
   font-size: 0.8125rem;
   font-weight: 500;
-  box-shadow: 0 10px 28px rgba(17, 24, 39, 0.22);
+  line-height: 1.35;
+  text-align: center;
+  box-shadow: 0 10px 26px rgba(17, 24, 39, 0.2);
   opacity: 0;
-  transform: translate3d(-50%, 14px, 0);
+  transform: translate3d(-50%, -12px, 0);
   pointer-events: none;
-  transition: opacity 0.2s ease, transform 0.24s var(--spring);
+  transition: opacity 0.2s ease, transform 0.22s var(--spring);
 }
 
 .voice-toast.is-visible {
@@ -1481,8 +1492,8 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 }
 
 .btn-guest-disconnect {
-  min-height: 30px;
-  padding: 4px 10px;
+  min-height: 44px;
+  padding: 6px 12px;
   border-radius: 8px;
   background-color: #FEF2F2;
   border: 1px solid rgba(220, 38, 38, 0.18);
@@ -1964,8 +1975,8 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 34px;
-  padding: 6px 14px;
+  min-height: 44px;
+  padding: 8px 16px;
   border-radius: 999px;
   background-color: var(--bg-muted);
   border: 1px solid var(--border-control);
@@ -2135,8 +2146,8 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 30px;
-  padding: 6px 12px;
+  min-height: 44px;
+  padding: 8px 14px;
   border-radius: 999px;
   background-color: var(--bg-muted);
   border: 1px solid var(--border-control);

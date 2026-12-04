@@ -2,15 +2,14 @@
 """
 Edge-TTS Neural Speech Synthesizer for Kirana Dewi (Rumah Joglo).
 
-Reads UTF-8 text from stdin (avoiding shell-escaping risks) and prints a base64
-MP3 string to stdout. Uses Microsoft Edge Neural TTS (id-ID-GadisNeural).
+Reads UTF-8 text from stdin and prints a base64 MP3 string to stdout.
+Logs diagnostic failure details to stderr for server observability.
 """
 
 import asyncio
 import base64
 import os
 import sys
-
 
 DEFAULT_VOICE = os.environ.get("EDGE_TTS_VOICE") or "id-ID-GadisNeural"
 DEFAULT_RATE = os.environ.get("EDGE_TTS_RATE") or "+5%"
@@ -31,7 +30,7 @@ def synthesize_mp3_base64(
     text: str,
     voice: str = DEFAULT_VOICE,
     rate: str = DEFAULT_RATE,
-    timeout_sec: float = 10.0,
+    timeout_sec: float = 5.5,
 ):
     clean = " ".join(str(text or "").split()).strip()
     if not clean:
@@ -42,9 +41,17 @@ def synthesize_mp3_base64(
 
         raw = asyncio.run(_runner())
         if not raw:
+            sys.stderr.write("[edge-tts] empty audio stream returned\n")
             return None
         return base64.b64encode(raw).decode("ascii")
-    except Exception:
+    except TimeoutError:
+        sys.stderr.write(f"[edge-tts] timed out after {timeout_sec:.1f}s (voice={voice})\n")
+        return None
+    except ModuleNotFoundError as exc:
+        sys.stderr.write(f"[edge-tts] package not installed: {exc}\n")
+        return None
+    except Exception as exc:
+        sys.stderr.write(f"[edge-tts] {type(exc).__name__}: {exc}\n")
         return None
 
 
@@ -53,8 +60,9 @@ def main() -> int:
     rate = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] else DEFAULT_RATE
     text = sys.stdin.read().strip()
     if not text:
+        sys.stderr.write("[edge-tts] empty stdin text\n")
         return 1
-    b64 = synthesize_mp3_base64(text, voice=voice, rate=rate)
+    b64 = synthesize_mp3_base64(text, voice=voice, rate=rate, timeout_sec=5.5)
     if not b64:
         return 2
     sys.stdout.write(b64)

@@ -54,6 +54,9 @@
   let guestName = sessionStorage.getItem(STORAGE_NAME_KEY) || '';
   let expiresAtMs = 0;
   let pollTimer = null;
+  let pollController = null;
+  let isPollingGuest = false;
+  let guestPollErrors = 0;
   let tickTimer = null;
   let feedbackTimer = null;
   let isExpired = false;
@@ -100,23 +103,51 @@
     }, 2800);
   }
 
-  async function apiRequest(path, options) {
-    const opts = Object.assign({ cache: 'no-store', credentials: 'same-origin' }, options || {});
-    const res = await fetch(path, opts);
-    let data = null;
+  async function apiRequest(path, options, timeoutMs = 4000) {
+    const rawOpts = options || {};
+    const externalSignal = rawOpts.signal || null;
+    const controller = externalSignal ? null : new AbortController();
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    const opts = Object.assign(
+      { cache: 'no-store', credentials: 'same-origin' },
+      rawOpts,
+      controller ? { signal: controller.signal } : {}
+    );
     try {
-      data = await res.json();
-    } catch (_err) {
-      data = null;
+      const res = await fetch(path, opts);
+      let data = null;
+      try {
+        data = await res.json();
+      } catch (_err) {
+        data = null;
+      }
+      return { ok: res.ok, status: res.status, data };
+    } finally {
+      if (timer) clearTimeout(timer);
     }
-    return { ok: res.ok, status: res.status, data };
   }
 
-  function stopSessionTimers() {
+  function abortGuestPoll() {
     if (pollTimer) {
       clearTimeout(pollTimer);
       pollTimer = null;
     }
+    if (pollController) {
+      pollController._cancelledByApp = true;
+      pollController.abort();
+      pollController = null;
+    }
+  }
+
+  function scheduleGuestPoll(delayMs = POLL_MS) {
+    if (pollTimer) clearTimeout(pollTimer);
+    if (!isExpired && guestToken) {
+      pollTimer = setTimeout(pollGuestStatus, delayMs);
+    }
+  }
+
+  function stopSessionTimers() {
+    abortGuestPoll();
     if (tickTimer) {
       clearInterval(tickTimer);
       tickTimer = null;
@@ -222,30 +253,58 @@
   }
 
   async function pollGuestStatus() {
-    if (!guestToken || isExpired) return;
+    pollTimer = null;
+    if (!guestToken || isExpired || isPollingGuest) return;
+    if (document.visibilityState === 'hidden') {
+      scheduleGuestPoll(1800);
+      return;
+    }
+
+    isPollingGuest = true;
+    const ctrl = new AbortController();
+    const pollTimeout = setTimeout(() => ctrl.abort(), 3500);
+    pollController = ctrl;
+    let nextDelay = POLL_MS;
+
     try {
       const res = await apiRequest(`/api/status?guestToken=${encodeURIComponent(guestToken)}`, {
         headers: { 'X-Guest-Token': guestToken },
-      });
+        signal: ctrl.signal,
+      }, 3500);
       if (res.status === 401 || res.status === 403 || (res.data && res.data.guestAuthorized === false)) {
         enterExpiredStage(guestName, 'revoked');
         return;
       }
       if (res.ok && res.data) {
+        guestPollErrors = 0;
         if (res.data.guest && typeof res.data.guest.remainingSec === 'number') {
           expiresAtMs = Date.now() + res.data.guest.remainingSec * 1000;
           updateCountdown();
         }
         applyTelemetry(res.data);
+      } else {
+        guestPollErrors += 1;
+        nextDelay = Math.min(3500, Math.round(POLL_MS * Math.pow(1.7, Math.min(4, guestPollErrors))));
       }
     } catch (_err) {
-      // Keep polling quietly on brief network blip
+      if (ctrl._cancelledByApp) return;
+      guestPollErrors += 1;
+      nextDelay = Math.min(3500, Math.round(POLL_MS * Math.pow(1.7, Math.min(4, guestPollErrors))));
     } finally {
-      if (!isExpired && guestToken) {
-        pollTimer = setTimeout(pollGuestStatus, POLL_MS);
+      clearTimeout(pollTimeout);
+      if (pollController === ctrl) pollController = null;
+      isPollingGuest = false;
+      if (!isExpired && guestToken && !pollTimer && !ctrl._cancelledByApp) {
+        scheduleGuestPoll(nextDelay);
       }
     }
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && guestToken && !isExpired && !isPollingGuest) {
+      scheduleGuestPoll(100);
+    }
+  });
 
   async function sendGuestControl(path, feedbackFn) {
     if (!guestToken || isExpired) return false;
@@ -306,7 +365,9 @@
   }
 
   function enterControlStage(name, remainingSec) {
+    abortGuestPoll();
     isExpired = false;
+    guestPollErrors = 0;
     guestName = name;
     expiresAtMs = Date.now() + Math.max(1, Number(remainingSec) || 300) * 1000;
     if (remoteGuestName) remoteGuestName.textContent = name;
@@ -394,10 +455,13 @@
   }
 
   const REMOTE_VOICE_IDLE = 'Ketuk & ucapkan perintah';
+  const REMOTE_VOICE_ERROR_RESET_MS = 3000;
+  const REMOTE_TOAST_DURATION_MS = 3000;
   let remoteVoiceResetTimer = null;
   let remoteVoiceToastTimer = null;
   let remoteVoiceToastHideTimer = null;
   let remoteReactionTimer = null;
+  let remoteSpeechSafetyTimer = null;
   let isRemoteVoiceThinking = false;
 
   function setRemoteVoiceLocked(locked) {
@@ -409,6 +473,15 @@
   }
 
   function stopRemoteKiranaAudio() {
+    if (remoteSpeechSafetyTimer) {
+      clearTimeout(remoteSpeechSafetyTimer);
+      remoteSpeechSafetyTimer = null;
+    }
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch (_e) {}
+    }
     if (audioRemoteKirana) {
       audioRemoteKirana.pause();
       audioRemoteKirana.currentTime = 0;
@@ -437,6 +510,46 @@
     }, delayMs || 4500);
   }
 
+  function speakRemoteBrowserFallback(text) {
+    if (typeof window === 'undefined' || !window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== 'function') {
+      return false;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new window.SpeechSynthesisUtterance(text);
+      utter.lang = 'id-ID';
+      utter.rate = 1.03;
+      utter.pitch = 1.05;
+      const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      const idVoice = voices.find(v => v && /^id[-_]|^in[-_]/i.test(v.lang || ''));
+      if (idVoice) utter.voice = idVoice;
+
+      const finish = () => {
+        if (remoteSpeechSafetyTimer) {
+          clearTimeout(remoteSpeechSafetyTimer);
+          remoteSpeechSafetyTimer = null;
+        }
+        if (remoteGuideReaction) remoteGuideReaction.classList.remove('is-speaking');
+        if (remoteGuideReaction && !remoteGuideReaction.hidden) {
+          scheduleRemoteReactionHide(2400);
+        }
+      };
+
+      utter.onstart = () => {
+        if (remoteGuideReaction) remoteGuideReaction.classList.add('is-speaking');
+      };
+      utter.onend = finish;
+      utter.onerror = finish;
+
+      const safetyMs = Math.min(9000, Math.max(4500, text.length * 75));
+      remoteSpeechSafetyTimer = setTimeout(finish, safetyMs);
+      window.speechSynthesis.speak(utter);
+      return true;
+    } catch (_err) {
+      return false;
+    }
+  }
+
   function showRemoteKiranaReply(replyText, audioDataUri) {
     if (!remoteGuideReaction || !remoteReactionText) return;
     const text = String(replyText || '').trim();
@@ -458,10 +571,12 @@
           remoteGuideReaction.classList.add('is-speaking');
         }).catch(() => {
           remoteGuideReaction.classList.remove('is-speaking');
-          scheduleRemoteReactionHide(5800);
+          if (!speakRemoteBrowserFallback(text)) {
+            scheduleRemoteReactionHide(5800);
+          }
         });
       }
-    } else {
+    } else if (!speakRemoteBrowserFallback(text)) {
       scheduleRemoteReactionHide(5800);
     }
   }
@@ -487,20 +602,38 @@
     }
   });
 
-  function showRemoteVoiceToast(message) {
+  function hideRemoteVoiceToast() {
+    if (!remoteVoiceToast) return;
+    if (remoteVoiceToastTimer) {
+      clearTimeout(remoteVoiceToastTimer);
+      remoteVoiceToastTimer = null;
+    }
+    if (remoteVoiceToastHideTimer) {
+      clearTimeout(remoteVoiceToastHideTimer);
+      remoteVoiceToastHideTimer = null;
+    }
+    remoteVoiceToast.classList.remove('is-visible');
+    remoteVoiceToast.hidden = true;
+  }
+
+  function showRemoteVoiceToast(message, durationMs = REMOTE_TOAST_DURATION_MS) {
     if (!remoteVoiceToast || !message) return;
     if (remoteVoiceToastTimer) clearTimeout(remoteVoiceToastTimer);
     if (remoteVoiceToastHideTimer) clearTimeout(remoteVoiceToastHideTimer);
+    const totalMs = Math.max(800, Number(durationMs) || REMOTE_TOAST_DURATION_MS);
+    const fadeOutAtMs = Math.max(400, totalMs - 220);
     remoteVoiceToast.textContent = message;
     remoteVoiceToast.hidden = false;
     void remoteVoiceToast.offsetWidth;
     remoteVoiceToast.classList.add('is-visible');
     remoteVoiceToastTimer = setTimeout(() => {
+      remoteVoiceToastTimer = null;
       remoteVoiceToast.classList.remove('is-visible');
-      remoteVoiceToastHideTimer = setTimeout(() => {
-        remoteVoiceToast.hidden = true;
-      }, 240);
-    }, 2800);
+    }, fadeOutAtMs);
+    remoteVoiceToastHideTimer = setTimeout(() => {
+      remoteVoiceToastHideTimer = null;
+      remoteVoiceToast.hidden = true;
+    }, totalMs);
   }
 
   function setRemoteVoiceState(mode, statusMsg, transcriptMsg) {
@@ -511,15 +644,18 @@
     const listening = mode === 'listening';
     const thinking = mode === 'thinking';
     const success = mode === 'success';
+    const isError = mode === 'error';
     if (remoteVoiceCard) {
       remoteVoiceCard.classList.toggle('is-listening', listening);
       remoteVoiceCard.classList.toggle('is-thinking', thinking);
       remoteVoiceCard.classList.toggle('is-success', success);
+      remoteVoiceCard.classList.toggle('is-error', isError);
     }
     if (btnRemoteVoice) {
       btnRemoteVoice.classList.toggle('is-listening', listening);
       btnRemoteVoice.classList.toggle('is-thinking', thinking);
       btnRemoteVoice.classList.toggle('is-success', success);
+      btnRemoteVoice.classList.toggle('is-error', isError);
       btnRemoteVoice.setAttribute('aria-pressed', listening ? 'true' : 'false');
     }
     if (remoteVoiceStatus && typeof statusMsg === 'string') {
@@ -532,10 +668,10 @@
       remoteVoiceResetTimer = setTimeout(() => {
         setRemoteVoiceState('idle', REMOTE_VOICE_IDLE, '');
       }, 2200);
-    } else if (mode === 'error') {
+    } else if (isError) {
       remoteVoiceResetTimer = setTimeout(() => {
         setRemoteVoiceState('idle', REMOTE_VOICE_IDLE, '');
-      }, 2400);
+      }, REMOTE_VOICE_ERROR_RESET_MS);
     }
   }
 
@@ -552,13 +688,14 @@
     if (!clean) return;
     const quoted = `"${clean}"`;
 
+    hideRemoteVoiceToast();
     isRemoteVoiceThinking = true;
     setRemoteVoiceLocked(true);
     setRemoteVoiceState('thinking', 'Kirana Dewi sedang berpikir...', quoted);
 
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 25000);
+      const timer = setTimeout(() => controller.abort(), 16000);
       let res;
       try {
         res = await apiRequest('/api/ai/chat', {
@@ -569,7 +706,7 @@
           },
           body: JSON.stringify({ message: clean }),
           signal: controller.signal,
-        });
+        }, 16000);
       } finally {
         clearTimeout(timer);
       }
@@ -592,12 +729,13 @@
         const label = res.data.actionExecuted
           ? remoteAiActionLabel(res.data.action)
           : 'Kirana Dewi menjawab';
+        const audioSrc = res.data.audio || res.data.audioDataUri || null;
         setRemoteVoiceState('success', label, quoted);
-        showRemoteKiranaReply(res.data.reply, res.data.audioDataUri);
+        showRemoteKiranaReply(res.data.reply, audioSrc);
         return;
       }
 
-      // Fallback langsung ke kontrol pintu SG90 jika AI belum dikonfigurasi
+      // Fallback langsung ke kontrol pintu SG90 bila respons server tidak valid
       const parsed = window.JogloVoice ? window.JogloVoice.parseCommand(clean) : null;
       if (parsed && parsed.target === 'door') {
         const ok = await sendGuestDoor(parsed.action, true);
@@ -611,9 +749,9 @@
 
       const errMsg = (res.data && res.data.message)
         || (res.status >= 500
-          ? `Server AI sedang error (HTTP ${res.status})`
+          ? `Server AI sedang sibuk (HTTP ${res.status})`
           : "Perintah tidak dikenali, coba 'Buka pintu'");
-      showRemoteVoiceToast(errMsg);
+      showRemoteVoiceToast(errMsg, REMOTE_TOAST_DURATION_MS);
       setRemoteVoiceState('error', errMsg, quoted);
     } catch (_err) {
       const parsed = window.JogloVoice ? window.JogloVoice.parseCommand(clean) : null;
@@ -621,7 +759,7 @@
         const ok = await sendGuestDoor(parsed.action, true);
         setRemoteVoiceState(ok ? 'success' : 'idle', ok ? (parsed.doneLabel || parsed.label) : REMOTE_VOICE_IDLE, ok ? quoted : '');
       } else {
-        showRemoteVoiceToast('Gagal menghubungi Kirana Dewi. Coba lagi.');
+        showRemoteVoiceToast('Gagal menghubungi Kirana Dewi. Coba lagi.', REMOTE_TOAST_DURATION_MS);
         setRemoteVoiceState('error', 'Koneksi AI terganggu', quoted);
       }
     } finally {
