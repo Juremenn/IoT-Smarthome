@@ -111,15 +111,39 @@
     }
   }
 
-  function showConnectionBanner(message, isError) {
+  function formatLastSeen(sec) {
+    if (typeof sec !== 'number' || !Number.isFinite(sec) || sec < 0) {
+      return 'Belum ada sinyal dari perangkat';
+    }
+    const s = Math.floor(sec);
+    if (s < 60) return `Terakhir aktif ${s} detik lalu`;
+    if (s < 3600) return `Terakhir aktif ${Math.floor(s / 60)} menit lalu`;
+    if (s < 86400) {
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      return m > 0 ? `Terakhir aktif ${h} jam ${m} menit lalu` : `Terakhir aktif ${h} jam lalu`;
+    }
+    return `Terakhir aktif ${Math.floor(s / 86400)} hari lalu`;
+  }
+
+  function showConnectionBanner(title, isError, subtitle) {
     const banner = $('connBanner');
     const msg = $('connMessage');
+    const sub = $('connSubMessage');
     const retryBtn = $('btnRetryConn');
     if (!banner || !msg) return;
 
     banner.hidden = false;
     banner.classList.toggle('is-error', Boolean(isError));
-    msg.textContent = message;
+    msg.textContent = title;
+    if (sub) {
+      if (subtitle) {
+        sub.textContent = subtitle;
+        sub.hidden = false;
+      } else {
+        sub.hidden = true;
+      }
+    }
     if (retryBtn) retryBtn.hidden = !isError;
   }
 
@@ -152,11 +176,9 @@
       updateConnectionPill('is-connected', 'Terhubung', ipInfo, data.ip);
       hideConnectionBanner();
     } else {
-      const seen = typeof data.lastSeenSec === 'number'
-        ? `Terakhir aktif ${data.lastSeenSec} dtk lalu`
-        : 'Belum ada data dari ESP32';
+      const seen = formatLastSeen(data.lastSeenSec);
       updateConnectionPill('is-disconnected', 'Terputus', seen, data.ip);
-      showConnectionBanner(`ESP32 tidak terhubung ke server (${seen}).`, true);
+      showConnectionBanner('ESP32 sedang offline', true, seen);
     }
     return connected;
   }
@@ -178,7 +200,7 @@
       if (err && err.name === 'AbortError') return;
       if (myVersion === stateVersion) {
         updateConnectionPill('is-disconnected', 'Terputus', 'Server tidak merespons');
-        showConnectionBanner('Koneksi ke server/ESP32 terputus.', true);
+        showConnectionBanner('Koneksi server terputus', true, 'Periksa jaringan Wi-Fi atau status server');
       }
     } finally {
       if (pollController === ctrl) pollController = null;
@@ -486,7 +508,7 @@
   if (btnRetry) {
     btnRetry.addEventListener('click', () => {
       abortActivePoll();
-      showConnectionBanner('Menghubungkan ulang...', false);
+      showConnectionBanner('Menghubungkan ulang...', false, 'Memeriksa respons ESP32');
       pollStatus();
     });
   }

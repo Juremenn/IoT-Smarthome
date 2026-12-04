@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=12">
+  <link rel="stylesheet" href="/style.css?v=13">
 </head>
 <body>
 
@@ -127,8 +127,30 @@
   </header>
 
   <div class="conn-banner" id="connBanner" role="status" aria-live="polite" hidden>
-    <span class="conn-message" id="connMessage">Menghubungkan ke ESP32...</span>
-    <button type="button" class="btn-retry" id="btnRetryConn" hidden>Coba lagi</button>
+    <div class="conn-banner-main">
+      <div class="conn-banner-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="2" y1="2" x2="22" y2="22"/>
+          <path d="M8.5 16.5a5 5 0 0 1 7 0"/>
+          <path d="M2 8.82a15 15 0 0 1 4.17-2.65"/>
+          <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/>
+          <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"/>
+          <path d="M5 13a10 10 0 0 1 5.24-2.76"/>
+          <circle cx="12" cy="20" r="1" fill="currentColor"/>
+        </svg>
+      </div>
+      <div class="conn-banner-copy">
+        <p class="conn-banner-title" id="connMessage">Menghubungkan ke ESP32...</p>
+        <p class="conn-banner-sub" id="connSubMessage" hidden></p>
+      </div>
+    </div>
+    <button type="button" class="btn-retry" id="btnRetryConn" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+        <polyline points="21 3 21 9 15 9"/>
+      </svg>
+      <span>Coba lagi</span>
+    </button>
   </div>
 
   <main class="app-main" id="mainContent">
@@ -476,8 +498,8 @@
 <audio id="audioWelcome" src="/welcome.mp3?v=6" preload="auto"></audio>
 <audio id="audioTour" preload="auto"></audio>
 <audio id="audioAlarm" src="/alarm.mp3" preload="auto" loop></audio>
-<script src="/qr.js?v=12" defer></script>
-<script src="/voice.js?v=12" defer></script>
-<script src="/app.js?v=12" defer></script>
+<script src="/qr.js?v=13" defer></script>
+<script src="/voice.js?v=13" defer></script>
+<script src="/app.js?v=13" defer></script>
 </body>
 </html>
