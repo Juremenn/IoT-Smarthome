@@ -187,14 +187,14 @@
       flameNoteEl.textContent = isFlame ? 'Pintu evakuasi dikunci terbuka' : 'Mode siaga normal';
     }
 
-    const lampArr = Array.isArray(d.lamps) && d.lamps.length >= 4
-      ? d.lamps.slice(0, 4).map(Boolean)
-      : (typeof d.lamp === 'boolean' ? [d.lamp, d.lamp, d.lamp, d.lamp] : null);
+    const lampArr = Array.isArray(d.lamps) && d.lamps.length >= 2
+      ? d.lamps.slice(0, 2).map(Boolean)
+      : (typeof d.lamp === 'boolean' ? [d.lamp, d.lamp] : null);
     if (lampArr) {
       const onCount = lampArr.filter(Boolean).length;
       const anyOn = onCount > 0;
       if (lampCountEl) {
-        lampCountEl.textContent = `${onCount}/4 menyala`;
+        lampCountEl.textContent = `${onCount}/2 menyala`;
         lampCountEl.classList.toggle('is-on', anyOn);
       }
       if (btnLampAll) {
@@ -204,10 +204,12 @@
       }
       document.querySelectorAll('.remote-lamp-tile[data-lamp-id]').forEach(tile => {
         const idx = Number(tile.getAttribute('data-lamp-id')) - 1;
-        if (idx >= 0 && idx < 4) {
+        if (idx >= 0 && idx < 2) {
           const isOn = lampArr[idx];
           tile.classList.toggle('is-on', isOn);
           tile.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+          const stateEl = tile.querySelector('.tile-state');
+          if (stateEl) stateEl.textContent = isOn ? 'Nyala' : 'Mati';
         }
       });
     }
@@ -279,7 +281,7 @@
 
   function sendGuestLamp(action, lampId) {
     const id = Number(lampId);
-    const hasId = id >= 1 && id <= 4;
+    const hasId = id >= 1 && id <= 2;
     const url = hasId
       ? `/api/lamp?id=${id}&action=${encodeURIComponent(action)}`
       : `/api/lamp?action=${encodeURIComponent(action)}`;
@@ -462,7 +464,7 @@
           }
           if (remoteVoiceTag) remoteVoiceTag.textContent = 'id-ID';
           if (!hadResult && remoteVoiceStatus && remoteVoiceStatus.textContent === 'Mendengarkan...') {
-            remoteVoiceStatus.textContent = 'Ketuk & ucapkan perintah pintu';
+            remoteVoiceStatus.textContent = 'Ketuk & ucapkan perintah pintu atau lampu';
           }
         },
       });

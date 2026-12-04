@@ -27,13 +27,11 @@
 
     if (/(lampu|penerangan|cahaya|teras)/.test(clean)) {
       let lampId = null;
-      const numMatch = clean.match(/\b([1-4])\b/);
+      const numMatch = clean.match(/\b([1-2])\b/);
       if (numMatch) {
         lampId = Number(numMatch[1]);
       } else if (/\bsatu\b/.test(clean)) lampId = 1;
       else if (/\bdua\b/.test(clean)) lampId = 2;
-      else if (/\btiga\b/.test(clean)) lampId = 3;
-      else if (/\bempat\b/.test(clean)) lampId = 4;
 
       if (/(semua|seluruh|semuanya)/.test(clean)) {
         lampId = null;

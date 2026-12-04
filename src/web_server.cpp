@@ -49,7 +49,7 @@ void handleStatus() {
       "\"temp\":%.1f,\"humidity\":%.1f,\"tempValid\":%s,\"dhtStatus\":\"%s\","
       "\"dhtCalibrated\":%s,\"tempOffset\":%.1f,\"humOffset\":%.1f,"
       "\"lamp\":%s,\"lampMask\":%u,"
-      "\"lamps\":[%s,%s,%s,%s],\"lampPins\":[18,19,17,16],"
+      "\"lamps\":[%s,%s],\"lampPins\":[18,19],"
       "\"rawEcho\":%ld,\"ip\":\"%s\",\"uptime\":%lu}",
       boolStr(flameDetected()), flameRaw(), boolStr(flameActiveHigh()),
       doorStatusText(), triggerMode(),
@@ -58,7 +58,7 @@ void handleStatus() {
       dhtTemperature(), dhtHumidity(), boolStr(dhtIsValid()), dhtStatusMessage(),
       boolStr(dhtIsCalibrated()), dhtTempOffset(), dhtHumOffset(),
       boolStr(lampAnyOn()), static_cast<unsigned int>(lampMask()),
-      boolStr(lampIsOn(0)), boolStr(lampIsOn(1)), boolStr(lampIsOn(2)), boolStr(lampIsOn(3)),
+      boolStr(lampIsOn(0)), boolStr(lampIsOn(1)),
       ultrasonicLastEcho(), networkIp().c_str(), millis() / 1000UL);
 
   server.sendHeader("Access-Control-Allow-Origin", "*");

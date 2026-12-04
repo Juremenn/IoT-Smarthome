@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/remote.css?v=15">
+  <link rel="stylesheet" href="/remote.css?v=16">
 </head>
 <body>
   <main class="remote-shell">
@@ -22,7 +22,7 @@
           </div>
           <p class="eyebrow">Akses Tamu 5 Menit</p>
           <h1 class="join-title" id="joinTitle">Sugeng Rawuh!</h1>
-          <p class="join-subtitle">Masukkan nama kamu untuk mengendalikan pintu pintar Rumah Joglo langsung dari HP.</p>
+          <p class="join-subtitle">Masukkan nama kamu untuk mengendalikan pintu dan lampu Rumah Joglo langsung dari HP.</p>
         </div>
 
         <form class="join-form" id="guestJoinForm" novalidate>
@@ -85,26 +85,32 @@
           <div class="remote-lamp-header">
             <div class="remote-lamp-copy">
               <h2 class="card-label" id="remoteLampLabel">Lampu LED</h2>
-              <span class="lamp-count-chip" id="remoteLampCount">0/4 menyala</span>
+              <span class="lamp-count-chip" id="remoteLampCount">0/2 menyala</span>
             </div>
             <button type="button" class="btn-lamp-remote" id="btnRemoteLampAll" aria-pressed="false">Nyalakan semua</button>
           </div>
-          <div class="remote-lamp-grid" role="group" aria-label="Kontrol 4 Lampu LED">
+          <div class="remote-lamp-grid" role="group" aria-label="Kontrol 2 Lampu LED">
             <button type="button" class="remote-lamp-tile" data-lamp-id="1" aria-pressed="false">
-              <span class="tile-name">Lampu 1</span>
-              <span class="tile-pin">D18</span>
+              <span class="tile-icon-wrap" aria-hidden="true">
+                <svg class="tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/>
+                </svg>
+              </span>
+              <span class="tile-meta">
+                <span class="tile-name">Lampu 1</span>
+                <span class="tile-pin">D18 &middot; <span class="tile-state">Mati</span></span>
+              </span>
             </button>
             <button type="button" class="remote-lamp-tile" data-lamp-id="2" aria-pressed="false">
-              <span class="tile-name">Lampu 2</span>
-              <span class="tile-pin">D19</span>
-            </button>
-            <button type="button" class="remote-lamp-tile" data-lamp-id="3" aria-pressed="false">
-              <span class="tile-name">Lampu 3</span>
-              <span class="tile-pin">TX2 / D17</span>
-            </button>
-            <button type="button" class="remote-lamp-tile" data-lamp-id="4" aria-pressed="false">
-              <span class="tile-name">Lampu 4</span>
-              <span class="tile-pin">RX2 / D16</span>
+              <span class="tile-icon-wrap" aria-hidden="true">
+                <svg class="tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/>
+                </svg>
+              </span>
+              <span class="tile-meta">
+                <span class="tile-name">Lampu 2</span>
+                <span class="tile-pin">D19 &middot; <span class="tile-state">Mati</span></span>
+              </span>
             </button>
           </div>
         </article>
@@ -141,7 +147,7 @@
               </span>
             </button>
             <div class="remote-voice-copy">
-              <p class="remote-voice-status" id="remoteVoiceStatus">Ketuk &amp; ucapkan perintah pintu</p>
+              <p class="remote-voice-status" id="remoteVoiceStatus">Ketuk &amp; ucapkan perintah pintu atau lampu</p>
               <p class="remote-voice-transcript" id="remoteVoiceTranscript" hidden></p>
               <p class="remote-voice-note" id="remoteVoiceNote" hidden></p>
             </div>
@@ -170,7 +176,7 @@
     </section>
   </main>
 
-  <script src="/voice.js?v=15" defer></script>
-  <script src="/remote.js?v=15" defer></script>
+  <script src="/voice.js?v=16" defer></script>
+  <script src="/remote.js?v=16" defer></script>
 </body>
 </html>

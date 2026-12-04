@@ -65,7 +65,7 @@ void telemetryTaskFn(void * /*param*/) {
           "\"temp\":%.1f,\"humidity\":%.1f,\"tempValid\":%s,\"dhtStatus\":\"%s\","
           "\"dhtCalibrated\":%s,\"tempOffset\":%.1f,\"humOffset\":%.1f,"
           "\"lamp\":%s,\"lampMask\":%u,"
-          "\"lamps\":[%s,%s,%s,%s],\"lampPins\":[18,19,17,16],"
+          "\"lamps\":[%s,%s],\"lampPins\":[18,19],"
           "\"rawEcho\":%ld,\"ip\":\"%s\",\"uptime\":%lu}",
           flameDetected() ? "true" : "false", flameRaw(), flameActiveHigh() ? "true" : "false",
           doorStatusText(), triggerMode(),
@@ -75,7 +75,6 @@ void telemetryTaskFn(void * /*param*/) {
           dhtIsCalibrated() ? "true" : "false", dhtTempOffset(), dhtHumOffset(),
           lampAnyOn() ? "true" : "false", static_cast<unsigned int>(lampMask()),
           lampIsOn(0) ? "true" : "false", lampIsOn(1) ? "true" : "false",
-          lampIsOn(2) ? "true" : "false", lampIsOn(3) ? "true" : "false",
           ultrasonicLastEcho(), networkIp().c_str(), millis() / 1000UL);
 
       if (http.begin(client, cfg::TELEMETRY_URL)) {
@@ -137,7 +136,7 @@ void telemetryHandle() {
     flameToggleLogic();
   } else if (strncmp(cmd, "lamp_", 5) == 0) {
     const char *sub = cmd + 5;
-    if (sub[0] >= '1' && sub[0] <= '4' && sub[1] == '_') {
+    if (sub[0] >= '1' && sub[0] <= '2' && sub[1] == '_') {
       int idx = sub[0] - '1';
       const char *act = sub + 2;
       if (strcmp(act, "on") == 0) lampSet(idx, true);

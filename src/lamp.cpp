@@ -6,7 +6,7 @@
 #include "terminal_ui.h"
 
 namespace {
-bool lampStates[cfg::LAMP_COUNT] = {false, false, false, false};
+bool lampStates[cfg::LAMP_COUNT] = {false, false};
 }  // namespace
 
 void lampBegin() {
@@ -15,7 +15,7 @@ void lampBegin() {
     lampStates[i] = false;
     digitalWrite(cfg::PIN_LAMPS[i], LOW);
   }
-  terminalLogTag(TerminalTag::Sys, "4 Lampu LED siap (D18,D19,TX2/17,RX2/16)");
+  terminalLogTag(TerminalTag::Sys, "2 Lampu LED siap (D18, D19)");
 }
 
 void lampSet(int index, bool on) {
@@ -36,7 +36,7 @@ void lampSetAll(bool on) {
     lampStates[i] = on;
     digitalWrite(cfg::PIN_LAMPS[i], on ? HIGH : LOW);
   }
-  terminalLogTag(TerminalTag::Sys, "Semua lampu (1-4) -> %s", on ? "NYALA" : "MATI");
+  terminalLogTag(TerminalTag::Sys, "Semua lampu (1-2) -> %s", on ? "NYALA" : "MATI");
 }
 
 void lampToggleAll() { lampSetAll(!lampAnyOn()); }
