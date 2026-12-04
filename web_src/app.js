@@ -2070,7 +2070,9 @@
       }
 
       const fallbackMsg = (res.data && res.data.message)
-        || "Perintah tidak dikenali, coba 'Buka pintu'";
+        || (res.status >= 500
+          ? `Server AI sedang error (HTTP ${res.status})`
+          : "Perintah tidak dikenali, coba 'Buka pintu'");
       showVoiceToast(fallbackMsg);
       setVoiceState('error', fallbackMsg, quoted);
     } catch (_err) {

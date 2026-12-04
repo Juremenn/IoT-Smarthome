@@ -610,7 +610,9 @@
       }
 
       const errMsg = (res.data && res.data.message)
-        || "Perintah tidak dikenali, coba 'Buka pintu'";
+        || (res.status >= 500
+          ? `Server AI sedang error (HTTP ${res.status})`
+          : "Perintah tidak dikenali, coba 'Buka pintu'");
       showRemoteVoiceToast(errMsg);
       setRemoteVoiceState('error', errMsg, quoted);
     } catch (_err) {

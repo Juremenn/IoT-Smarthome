@@ -148,12 +148,11 @@ def call_gemini_kirana(user_message, telemetry):
         if m not in models:
             models.append(m)
 
-    req_body = json.dumps({
-        "system_instruction": {"parts": [{"text": build_kirana_system_prompt(telemetry)}]},
-        "contents": [{"role": "user", "parts": [{"text": user_message}]}],
-        "generationConfig": {
+    last_http = 0
+    for model in models:
+        gen_cfg = {
             "temperature": 0.6,
-            "maxOutputTokens": 240,
+            "maxOutputTokens": 512,
             "responseMimeType": "application/json",
             "responseSchema": {
                 "type": "OBJECT",
@@ -163,11 +162,15 @@ def call_gemini_kirana(user_message, telemetry):
                 },
                 "required": ["reply", "action"],
             },
-        },
-    }).encode("utf-8")
+        }
+        if "2.5" in model:
+            gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
+        req_body = json.dumps({
+            "system_instruction": {"parts": [{"text": build_kirana_system_prompt(telemetry)}]},
+            "contents": [{"role": "user", "parts": [{"text": user_message}]}],
+            "generationConfig": gen_cfg,
+        }).encode("utf-8")
 
-    last_http = 0
-    for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{quote(model, safe='')}:generateContent"
         req = urllib.request.Request(
             url,
@@ -181,7 +184,7 @@ def call_gemini_kirana(user_message, telemetry):
                 raw_resp = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as err:
             last_http = err.code
-            if err.code == 404:
+            if err.code == 404 or (err.code == 400 and "2.5" in model):
                 continue
             break
         except Exception:
@@ -189,7 +192,13 @@ def call_gemini_kirana(user_message, telemetry):
 
         raw_text = ""
         try:
-            raw_text = raw_resp["candidates"][0]["content"]["parts"][0]["text"]
+            parts = raw_resp["candidates"][0]["content"]["parts"]
+            for part in parts:
+                if part.get("thought"):
+                    continue
+                if isinstance(part.get("text"), str) and part["text"].strip():
+                    raw_text = part["text"]
+                    break
         except Exception:
             raw_text = ""
 

@@ -535,8 +535,8 @@
 <audio id="audioTour" preload="auto"></audio>
 <audio id="audioKiranaChat" preload="none"></audio>
 <audio id="audioAlarm" src="/alarm.mp3" preload="auto" loop></audio>
-<script src="/qr.js?v=18" defer></script>
-<script src="/voice.js?v=18" defer></script>
-<script src="/app.js?v=18" defer></script>
+<script src="/qr.js?v=19" defer></script>
+<script src="/voice.js?v=19" defer></script>
+<script src="/app.js?v=19" defer></script>
 </body>
 </html>
