@@ -406,6 +406,55 @@ button:disabled {
   min-height: 52px;
 }
 
+.remote-lamp-card {
+  padding: 14px 18px;
+}
+
+.remote-lamp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.remote-lamp-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lamp-badge {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.lamp-badge.is-on {
+  color: #92400E;
+}
+
+.btn-lamp-remote {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-control);
+  color: var(--ink-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.1s ease;
+}
+
+.btn-lamp-remote.is-on {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.btn-lamp-remote:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
 .telemetry-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

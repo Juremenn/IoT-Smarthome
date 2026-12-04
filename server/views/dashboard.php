@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=11">
+  <link rel="stylesheet" href="/style.css?v=12">
 </head>
 <body>
 
@@ -136,34 +136,57 @@
     <section class="view-panel" id="view-perangkat" role="tabpanel" aria-labelledby="tab-perangkat">
       <div class="dashboard-grid">
 
-        <!-- Hero Focal Point: Kontrol Pintu -->
-        <article class="card card-door" id="cardDoor" aria-labelledby="doorLabel">
-          <div class="card-top">
-            <h2 class="card-title" id="doorLabel">Pintu</h2>
-            <span class="state-tag" id="doorHint" hidden></span>
-          </div>
-
-          <div class="door-status">
-            <div class="icon-box icon-terracotta" id="doorIconBadge" aria-hidden="true">
-              <svg id="doorIconSvg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M18 20V6a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14"/>
-                <path d="M2 20h20"/>
-                <circle cx="14" cy="12" r="1" fill="currentColor"/>
-              </svg>
+        <!-- Left Actuator Column: Pintu + Lampu -->
+        <div class="primary-stack">
+          <!-- Hero Focal Point: Kontrol Pintu -->
+          <article class="card card-door" id="cardDoor" aria-labelledby="doorLabel">
+            <div class="card-top">
+              <h2 class="card-title" id="doorLabel">Pintu</h2>
+              <span class="state-tag" id="doorHint" hidden></span>
             </div>
-            <p class="door-state" id="doorStatusText">Memuat...</p>
-          </div>
 
-          <div class="door-actions">
-            <button type="button" class="btn-primary" id="btnDoorAuto">
-              <span id="btnDoorAutoLabel">Buka 2 detik</span>
-            </button>
-            <div class="btn-row">
-              <button type="button" class="btn-secondary" id="btnDoorOpen">Buka terus</button>
-              <button type="button" class="btn-secondary" id="btnDoorClose">Tutup</button>
+            <div class="door-status">
+              <div class="icon-box icon-terracotta" id="doorIconBadge" aria-hidden="true">
+                <svg id="doorIconSvg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 20V6a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14"/>
+                  <path d="M2 20h20"/>
+                  <circle cx="14" cy="12" r="1" fill="currentColor"/>
+                </svg>
+              </div>
+              <p class="door-state" id="doorStatusText">Memuat...</p>
             </div>
-          </div>
-        </article>
+
+            <div class="door-actions">
+              <button type="button" class="btn-primary" id="btnDoorAuto">
+                <span id="btnDoorAutoLabel">Buka 2 detik</span>
+              </button>
+              <div class="btn-row">
+                <button type="button" class="btn-secondary" id="btnDoorOpen">Buka terus</button>
+                <button type="button" class="btn-secondary" id="btnDoorClose">Tutup</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- Kontrol Lampu LED (D18) -->
+          <article class="card card-lamp" id="cardLamp" aria-labelledby="lampLabel">
+            <div class="lamp-row">
+              <div class="lamp-info">
+                <div class="icon-box icon-lamp-off" id="lampBadge" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M9 18h6"/>
+                    <path d="M10 22h4"/>
+                    <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/>
+                  </svg>
+                </div>
+                <div class="lamp-copy">
+                  <h2 class="card-title" id="lampLabel">Lampu</h2>
+                  <p class="lamp-state state-off" id="lampStatusText">Mati</p>
+                </div>
+              </div>
+              <button type="button" class="btn-lamp-toggle" id="btnLampToggle" aria-pressed="false">Nyalakan</button>
+            </div>
+          </article>
+        </div>
 
         <!-- Sensor Column -->
         <div class="sensor-stack">
@@ -251,6 +274,8 @@
             <button type="button" class="voice-chip" data-voice-phrase="Buka pintu">Buka pintu</button>
             <button type="button" class="voice-chip" data-voice-phrase="Tutup pintu">Tutup pintu</button>
             <button type="button" class="voice-chip" data-voice-phrase="Buka sebentar">Buka sebentar</button>
+            <button type="button" class="voice-chip" data-voice-phrase="Nyalakan lampu">Nyalakan lampu</button>
+            <button type="button" class="voice-chip" data-voice-phrase="Matikan lampu">Matikan lampu</button>
           </div>
         </article>
 
@@ -311,6 +336,10 @@
             <div class="pinout-row">
               <dt>Servo pintu</dt>
               <dd class="pin-val">D13 (cadangan D12)</dd>
+            </div>
+            <div class="pinout-row">
+              <dt>Lampu LED</dt>
+              <dd class="pin-val" id="infoLampPin">D18</dd>
             </div>
             <div class="pinout-row">
               <dt>Sensor api</dt>
@@ -447,8 +476,8 @@
 <audio id="audioWelcome" src="/welcome.mp3?v=6" preload="auto"></audio>
 <audio id="audioTour" preload="auto"></audio>
 <audio id="audioAlarm" src="/alarm.mp3" preload="auto" loop></audio>
-<script src="/qr.js?v=11" defer></script>
-<script src="/voice.js?v=11" defer></script>
-<script src="/app.js?v=11" defer></script>
+<script src="/qr.js?v=12" defer></script>
+<script src="/voice.js?v=12" defer></script>
+<script src="/app.js?v=12" defer></script>
 </body>
 </html>

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/remote.css?v=10">
+  <link rel="stylesheet" href="/remote.css?v=12">
 </head>
 <body>
   <main class="remote-shell">
@@ -81,6 +81,16 @@
           </div>
         </article>
 
+        <article class="remote-card remote-lamp-card" aria-labelledby="remoteLampLabel">
+          <div class="remote-lamp-row">
+            <div class="remote-lamp-copy">
+              <h2 class="card-label" id="remoteLampLabel">Lampu LED (D18)</h2>
+              <p class="lamp-badge" id="remoteLampState">Mati</p>
+            </div>
+            <button type="button" class="btn-lamp-remote" id="btnRemoteLamp" aria-pressed="false">Nyalakan</button>
+          </div>
+        </article>
+
         <div class="telemetry-pair">
           <article class="remote-card metric-tile" aria-labelledby="remoteDistLabel">
             <h2 class="card-label" id="remoteDistLabel">Jarak Ultrasonik</h2>
@@ -122,6 +132,8 @@
             <button type="button" class="voice-chip" data-voice-phrase="Buka pintu">Buka pintu</button>
             <button type="button" class="voice-chip" data-voice-phrase="Tutup pintu">Tutup pintu</button>
             <button type="button" class="voice-chip" data-voice-phrase="Buka sebentar">Buka sebentar</button>
+            <button type="button" class="voice-chip" data-voice-phrase="Nyalakan lampu">Nyalakan lampu</button>
+            <button type="button" class="voice-chip" data-voice-phrase="Matikan lampu">Matikan lampu</button>
           </div>
         </article>
       </div>
@@ -140,7 +152,7 @@
     </section>
   </main>
 
-  <script src="/voice.js?v=10" defer></script>
-  <script src="/remote.js?v=10" defer></script>
+  <script src="/voice.js?v=12" defer></script>
+  <script src="/remote.js?v=12" defer></script>
 </body>
 </html>

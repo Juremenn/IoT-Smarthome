@@ -18,6 +18,8 @@
   let stateVersion = 0;
   let doorHoldUntil = 0;
   let expectedDoorMode = null;
+  let lampHoldUntil = 0;
+  let expectedLampState = null;
   let isAudioUnlocked = false;
   let prevFlameState = false;
 
@@ -231,6 +233,26 @@
     }
   }
 
+  function applyLampVisual(isOn) {
+    const lampBadge = $('lampBadge');
+    const lampState = $('lampStatusText');
+    const lampBtn = $('btnLampToggle');
+    const on = Boolean(isOn);
+
+    if (lampBadge) {
+      lampBadge.className = on ? 'icon-box icon-lamp-on' : 'icon-box icon-lamp-off';
+    }
+    if (lampState) {
+      lampState.textContent = on ? 'Menyala' : 'Mati';
+      lampState.className = on ? 'lamp-state state-on' : 'lamp-state state-off';
+    }
+    if (lampBtn) {
+      lampBtn.textContent = on ? 'Matikan' : 'Nyalakan';
+      lampBtn.classList.toggle('is-on', on);
+      lampBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+
   function renderDashboard(d) {
     lastData = d;
     const isEvacuation = Boolean(d.flame);
@@ -240,6 +262,18 @@
       expectedDoorMode = null;
       doorHoldUntil = 0;
       applyDoorVisual(d.door, isEvacuation);
+    }
+
+    if (typeof d.lamp === 'boolean') {
+      if (expectedLampState === null || d.lamp === expectedLampState || now >= lampHoldUntil) {
+        expectedLampState = null;
+        lampHoldUntil = 0;
+        applyLampVisual(d.lamp);
+      }
+    }
+    const infoLampPin = $('infoLampPin');
+    if (infoLampPin && typeof d.lampPin === 'number') {
+      infoLampPin.textContent = `D${d.lampPin}`;
     }
 
     const cardFlame = $('cardFlame');
@@ -410,6 +444,28 @@
   $('btnDoorAuto').addEventListener('click', () => executeDoorAction('auto', false));
   $('btnDoorOpen').addEventListener('click', () => executeDoorAction('open', false));
   $('btnDoorClose').addEventListener('click', () => executeDoorAction('close', false));
+
+  function executeLampAction(action, fromVoice) {
+    const currentOn = Boolean(lastData && lastData.lamp);
+    const nextOn = action === 'on' ? true : (action === 'off' ? false : !currentOn);
+    hapticTap();
+    expectedLampState = nextOn;
+    lampHoldUntil = Date.now() + 2000;
+    const msg = nextOn
+      ? (fromVoice ? 'Siap! Lampu Rumah Joglo dinyalakan.' : 'Lampu Rumah Joglo dinyalakan.')
+      : (fromVoice ? 'Siap! Lampu Rumah Joglo dimatikan.' : 'Lampu Rumah Joglo dimatikan.');
+    triggerGuideReaction(msg);
+    sendCommand(
+      `/api/lamp?action=${encodeURIComponent(nextOn ? 'on' : 'off')}`,
+      () => applyLampVisual(nextOn),
+      'Gagal mengubah status lampu. Periksa koneksi ESP32.'
+    );
+  }
+
+  const btnLampToggle = $('btnLampToggle');
+  if (btnLampToggle) {
+    btnLampToggle.addEventListener('click', () => executeLampAction('toggle', false));
+  }
 
   $('btnFlameToggleLogic').addEventListener('click', () => {
     hapticTap();
@@ -1711,11 +1767,15 @@
     const parsed = window.JogloVoice ? window.JogloVoice.parseCommand(clean) : null;
     if (!parsed) {
       if (voiceStatusText) voiceStatusText.textContent = 'Perintah belum dikenali';
-      triggerGuideReaction('Coba ucapkan "Buka pintu", "Tutup pintu", atau "Buka sebentar".');
+      triggerGuideReaction('Coba ucapkan "Buka pintu", "Tutup pintu", atau "Nyalakan lampu".');
       return;
     }
     if (voiceStatusText) voiceStatusText.textContent = parsed.label;
-    executeDoorAction(parsed.action, true);
+    if (parsed.target === 'lamp') {
+      executeLampAction(parsed.action, true);
+    } else {
+      executeDoorAction(parsed.action, true);
+    }
   }
 
   if (btnVoiceMic) {

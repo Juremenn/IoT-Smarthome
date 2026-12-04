@@ -91,6 +91,8 @@ class SmartHomeState:
         # Display & Sistem
         self.oled = True
         self.oledAddress = "0x3C"
+        self.lamp = False
+        self.lampPin = 18
         self.ip = "127.0.0.1:8080 (Sim)"
 
         # Security State
@@ -214,13 +216,13 @@ class SmartHomeState:
             self.guest_session = None
         return 200, {"ok": True, "guest": {"active": False, "name": "", "remainingSec": 0}}
 
-    def validate_guest_door(self, token):
+    def validate_guest_action(self, token, check_fire=True):
         with self.lock:
             now = time.time()
             self._prune_security_locked(now)
             if not self.guest_session or not token or not secrets.compare_digest(token, self.guest_session["token"]):
                 return 403, {"ok": False, "error": "forbidden", "message": "Sesi kendali kamu sudah berakhir atau tidak sah."}
-            if self.flame:
+            if check_fire and self.flame:
                 return 409, {"ok": False, "error": "fire_active", "message": "Bahaya api terdeteksi! Pintu evakuasi terbuka penuh."}
             elapsed = now - self.guest_session["lastCmdAt"]
             if elapsed < GUEST_COOLDOWN_SEC:
@@ -229,7 +231,7 @@ class SmartHomeState:
                     "ok": False,
                     "error": "cooldown",
                     "retryAfterSec": retry_sec,
-                    "message": f"Tunggu sebentar (jeda servo {retry_sec} detik).",
+                    "message": f"Tunggu sebentar (jeda {retry_sec} detik).",
                 }
             self.guest_session["lastCmdAt"] = now
             return 200, None
@@ -285,6 +287,8 @@ class SmartHomeState:
                 "dhtCalibrated": bool(abs(self.tempOffset) > 0.001 or abs(self.humOffset) > 0.001),
                 "tempOffset": round(float(self.tempOffset), 1),
                 "humOffset": round(float(self.humOffset), 1),
+                "lamp": bool(self.lamp),
+                "lampPin": int(self.lampPin),
                 "rawEcho": int(self.rawEcho),
                 "ip": str(self.ip),
                 "uptime": uptime_sec,
@@ -469,9 +473,9 @@ class MockServerHandler(BaseHTTPRequestHandler):
                 self.send_json(state.to_dict())
                 return
 
-            # Require valid unexpired active guest session + 2s servo cooldown
+            # Require valid unexpired active guest session + 2s cooldown
             guest_token = self.extract_guest_token(query)
-            status_code, err_payload = state.validate_guest_door(guest_token)
+            status_code, err_payload = state.validate_guest_action(guest_token, check_fire=True)
             if err_payload is not None:
                 self.send_json(err_payload, status_code=status_code)
                 return
@@ -483,6 +487,26 @@ class MockServerHandler(BaseHTTPRequestHandler):
                     state.door = "TERBUKA"
                 elif action == "close":
                     state.door = "TERTUTUP"
+            self.send_json(state.to_dict(guest_token=guest_token))
+            return
+
+        elif path == "/api/lamp":
+            action = query.get("action", ["toggle"])[0]
+            guest_token = None
+            if not is_admin:
+                guest_token = self.extract_guest_token(query)
+                status_code, err_payload = state.validate_guest_action(guest_token, check_fire=False)
+                if err_payload is not None:
+                    self.send_json(err_payload, status_code=status_code)
+                    return
+
+            with state.lock:
+                if action == "on":
+                    state.lamp = True
+                elif action == "off":
+                    state.lamp = False
+                else:
+                    state.lamp = not state.lamp
             self.send_json(state.to_dict(guest_token=guest_token))
             return
 

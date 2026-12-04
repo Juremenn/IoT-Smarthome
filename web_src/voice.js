@@ -25,14 +25,24 @@
       .trim();
     if (!clean) return null;
 
+    if (/(lampu|penerangan|cahaya|teras)/.test(clean)) {
+      if (/(mati|padam|off|gelap)/.test(clean)) {
+        return { target: 'lamp', action: 'off', label: 'Matikan lampu' };
+      }
+      if (/(nyala|hidup|on|terang)/.test(clean)) {
+        return { target: 'lamp', action: 'on', label: 'Nyalakan lampu' };
+      }
+      return { target: 'lamp', action: 'toggle', label: 'Ubah lampu' };
+    }
+
     if (/(sebentar|2\s*detik|dua\s*detik|otomatis|auto|keluar\s*masuk)/.test(clean)) {
-      return { action: 'auto', label: 'Buka 2 detik' };
+      return { target: 'door', action: 'auto', label: 'Buka 2 detik' };
     }
     if (/(tutup|tutuplah|rapat|kunci)/.test(clean)) {
-      return { action: 'close', label: 'Tutup pintu' };
+      return { target: 'door', action: 'close', label: 'Tutup pintu' };
     }
     if (/(buka|bukalah|terbuka)/.test(clean)) {
-      return { action: 'open', label: 'Buka terus' };
+      return { target: 'door', action: 'open', label: 'Buka terus' };
     }
     return null;
   }

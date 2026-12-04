@@ -12,6 +12,7 @@
 #include "automation.h"
 #include "config.h"
 #include "door.h"
+#include "lamp.h"
 #include "oled.h"
 #include "sensors.h"
 #include "telemetry_client.h"
@@ -35,6 +36,7 @@ void setup() {
   }
 
   doorBegin();
+  lampBegin();
   ultrasonicBegin();
   flameBegin();
   dhtBegin();

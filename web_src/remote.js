@@ -27,6 +27,8 @@
   const btnAuto = $('btnRemoteAuto');
   const btnOpen = $('btnRemoteOpen');
   const btnClose = $('btnRemoteClose');
+  const lampStateEl = $('remoteLampState');
+  const btnLamp = $('btnRemoteLamp');
 
   const distValueEl = $('remoteDistValue');
   const distNoteEl = $('remoteDistNote');
@@ -67,14 +69,19 @@
     if (expiredView) expiredView.hidden = stage !== 'expired';
   }
 
-  function setControlsDisabled(disabled) {
+  function setControlsDisabled(disabled, lockLampToo) {
     const lockAll = Boolean(disabled);
-    [btnAuto, btnOpen, btnClose, btnRemoteVoice].forEach(btn => {
+    [btnAuto, btnOpen, btnClose].forEach(btn => {
       if (btn) btn.disabled = lockAll;
     });
-    document.querySelectorAll('.voice-chip').forEach(chip => {
-      chip.disabled = lockAll;
-    });
+    if (lockLampToo || !lockAll) {
+      [btnLamp, btnRemoteVoice].forEach(btn => {
+        if (btn) btn.disabled = lockAll;
+      });
+      document.querySelectorAll('.voice-chip').forEach(chip => {
+        chip.disabled = lockAll;
+      });
+    }
   }
 
   function showFeedback(message, tone) {
@@ -118,7 +125,7 @@
     if (isExpired) return;
     isExpired = true;
     stopSessionTimers();
-    setControlsDisabled(true);
+    setControlsDisabled(true, true);
     sessionStorage.removeItem(STORAGE_TOKEN_KEY);
     guestToken = '';
     const who = displayName || guestName || 'Tamu';
@@ -180,7 +187,19 @@
       flameNoteEl.textContent = isFlame ? 'Pintu evakuasi dikunci terbuka' : 'Mode siaga normal';
     }
 
-    setControlsDisabled(isFlame);
+    if (typeof d.lamp === 'boolean') {
+      if (lampStateEl) {
+        lampStateEl.textContent = d.lamp ? 'Menyala' : 'Mati';
+        lampStateEl.classList.toggle('is-on', d.lamp);
+      }
+      if (btnLamp) {
+        btnLamp.textContent = d.lamp ? 'Matikan' : 'Nyalakan';
+        btnLamp.classList.toggle('is-on', d.lamp);
+        btnLamp.setAttribute('aria-pressed', d.lamp ? 'true' : 'false');
+      }
+    }
+
+    setControlsDisabled(isFlame, false);
   }
 
   async function pollGuestStatus() {
@@ -209,10 +228,10 @@
     }
   }
 
-  async function sendGuestDoor(action) {
+  async function sendGuestControl(path, feedbackFn) {
     if (!guestToken || isExpired) return;
     try {
-      const res = await apiRequest(`/api/door?action=${encodeURIComponent(action)}`, {
+      const res = await apiRequest(path, {
         headers: { 'X-Guest-Token': guestToken },
       });
       if (res.status === 401 || res.status === 403) {
@@ -221,7 +240,7 @@
       }
       if (res.status === 429) {
         const wait = (res.data && res.data.retryAfterSec) ? `${res.data.retryAfterSec} dtk` : '2 detik';
-        showFeedback(`Tunggu sebentar (jeda servo ${wait}).`, 'warn');
+        showFeedback(`Tunggu sebentar (jeda ${wait}).`, 'warn');
         return;
       }
       if (res.status === 409) {
@@ -230,13 +249,25 @@
       }
       if (res.ok && res.data) {
         applyTelemetry(res.data);
-        if (action === 'auto') showFeedback('Membuka pintu selama 2 detik...', '');
-        else if (action === 'open') showFeedback('Pintu dibuka penuh.', '');
-        else if (action === 'close') showFeedback('Menutup pintu Rumah Joglo.', '');
+        if (typeof feedbackFn === 'function') feedbackFn(res.data);
       }
     } catch (_err) {
       showFeedback('Gagal menghubungi server. Coba lagi.', 'warn');
     }
+  }
+
+  function sendGuestDoor(action) {
+    return sendGuestControl(`/api/door?action=${encodeURIComponent(action)}`, () => {
+      if (action === 'auto') showFeedback('Membuka pintu selama 2 detik...', '');
+      else if (action === 'open') showFeedback('Pintu dibuka penuh.', '');
+      else if (action === 'close') showFeedback('Menutup pintu Rumah Joglo.', '');
+    });
+  }
+
+  function sendGuestLamp(action) {
+    return sendGuestControl(`/api/lamp?action=${encodeURIComponent(action)}`, data => {
+      showFeedback(data && data.lamp ? 'Lampu dinyalakan.' : 'Lampu dimatikan.', '');
+    });
   }
 
   function enterControlStage(name, remainingSec) {
@@ -310,6 +341,7 @@
   if (btnAuto) btnAuto.addEventListener('click', () => sendGuestDoor('auto'));
   if (btnOpen) btnOpen.addEventListener('click', () => sendGuestDoor('open'));
   if (btnClose) btnClose.addEventListener('click', () => sendGuestDoor('close'));
+  if (btnLamp) btnLamp.addEventListener('click', () => sendGuestLamp('toggle'));
 
   if (btnRemoteRejoin) {
     btnRemoteRejoin.addEventListener('click', () => {
@@ -342,11 +374,15 @@
     const parsed = window.JogloVoice ? window.JogloVoice.parseCommand(clean) : null;
     if (!parsed) {
       if (remoteVoiceStatus) remoteVoiceStatus.textContent = 'Perintah tidak dikenali';
-      showFeedback('Ucapkan "Buka pintu", "Tutup pintu", atau "Buka sebentar".', 'warn');
+      showFeedback('Ucapkan "Buka pintu", "Tutup pintu", atau "Nyalakan lampu".', 'warn');
       return;
     }
     if (remoteVoiceStatus) remoteVoiceStatus.textContent = parsed.label;
-    sendGuestDoor(parsed.action);
+    if (parsed.target === 'lamp') {
+      sendGuestLamp(parsed.action);
+    } else {
+      sendGuestDoor(parsed.action);
+    }
   }
 
   // Always show Kontrol Suara card on /remote; explain clearly on non-HTTPS HTTP origins

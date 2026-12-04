@@ -360,6 +360,45 @@ $isAdmin = isAdminValid($aFile);
 $guestToken = extractGuestToken($isAdmin);
 $wroteCmd = false;
 
+function requireGuestWithCooldown($gFile, $guestToken, $checkFire, $flameActive) {
+    $check = withGuestLock($gFile, function ($session, $now) use ($guestToken, $checkFire, $flameActive) {
+        if ($session === null || !$guestToken || !hash_equals((string)$session["token"], $guestToken)) {
+            return [
+                "status" => 403,
+                "payload" => ["ok" => false, "error" => "forbidden", "message" => "Sesi kendali kamu sudah berakhir atau tidak sah."],
+                "session" => $session,
+            ];
+        }
+        if ($checkFire && $flameActive) {
+            return [
+                "status" => 409,
+                "payload" => ["ok" => false, "error" => "fire_active", "message" => "Bahaya api terdeteksi! Pintu evakuasi terbuka penuh."],
+                "session" => $session,
+            ];
+        }
+        $elapsed = $now - floatval($session["lastCmdAt"] ?? 0.0);
+        if ($elapsed < GUEST_COOLDOWN_SEC) {
+            $retryAfter = round(GUEST_COOLDOWN_SEC - $elapsed, 1);
+            return [
+                "status" => 429,
+                "payload" => [
+                    "ok" => false,
+                    "error" => "cooldown",
+                    "retryAfterSec" => $retryAfter,
+                    "message" => "Tunggu sebentar (jeda {$retryAfter} detik).",
+                ],
+                "session" => $session,
+            ];
+        }
+        $session["lastCmdAt"] = $now;
+        return ["status" => 200, "payload" => null, "session" => $session];
+    });
+
+    if ($check["payload"] !== null) {
+        sendJson($check["status"], $check["payload"]);
+    }
+}
+
 if (strpos($uri, "/api/door") !== false && isset($_GET["action"])) {
     $act = $_GET["action"];
     $isVoice = (($_GET["voice"] ?? "") === "1");
@@ -373,42 +412,7 @@ if (strpos($uri, "/api/door") !== false && isset($_GET["action"])) {
             sendJson(409, ["ok" => false, "error" => "fire_active", "message" => "Bahaya api aktif! Pintu evakuasi terbuka penuh."]);
         }
     } else {
-        $check = withGuestLock($gFile, function ($session, $now) use ($guestToken, $flameActive) {
-            if ($session === null || !$guestToken || !hash_equals((string)$session["token"], $guestToken)) {
-                return [
-                    "status" => 403,
-                    "payload" => ["ok" => false, "error" => "forbidden", "message" => "Sesi kendali kamu sudah berakhir atau tidak sah."],
-                    "session" => $session,
-                ];
-            }
-            if ($flameActive) {
-                return [
-                    "status" => 409,
-                    "payload" => ["ok" => false, "error" => "fire_active", "message" => "Bahaya api terdeteksi! Pintu evakuasi terbuka penuh."],
-                    "session" => $session,
-                ];
-            }
-            $elapsed = $now - floatval($session["lastCmdAt"] ?? 0.0);
-            if ($elapsed < GUEST_COOLDOWN_SEC) {
-                $retryAfter = round(GUEST_COOLDOWN_SEC - $elapsed, 1);
-                return [
-                    "status" => 429,
-                    "payload" => [
-                        "ok" => false,
-                        "error" => "cooldown",
-                        "retryAfterSec" => $retryAfter,
-                        "message" => "Tunggu sebentar (jeda servo {$retryAfter} detik).",
-                    ],
-                    "session" => $session,
-                ];
-            }
-            $session["lastCmdAt"] = $now;
-            return ["status" => 200, "payload" => null, "session" => $session];
-        });
-
-        if ($check["payload"] !== null) {
-            sendJson($check["status"], $check["payload"]);
-        }
+        requireGuestWithCooldown($gFile, $guestToken, true, $flameActive);
     }
 
     if (in_array($act, ["auto", "open", "close"], true)) {
@@ -416,6 +420,15 @@ if (strpos($uri, "/api/door") !== false && isset($_GET["action"])) {
         $wroteCmd = true;
     } elseif ($act === "set_mode" && isset($_GET["mode"])) {
         file_put_contents($cFile, "mode_" . intval($_GET["mode"]));
+        $wroteCmd = true;
+    }
+} elseif (strpos($uri, "/api/lamp") !== false) {
+    $act = $_GET["action"] ?? "toggle";
+    if (!$isAdmin) {
+        requireGuestWithCooldown($gFile, $guestToken, false, false);
+    }
+    if (in_array($act, ["on", "off", "toggle"], true)) {
+        file_put_contents($cFile, "lamp_" . $act);
         $wroteCmd = true;
     }
 } elseif (strpos($uri, "/api/flame") !== false && isset($_GET["toggle_logic"])) {

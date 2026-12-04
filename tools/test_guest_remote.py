@@ -91,6 +91,7 @@ def main():
         for method, ep in [
             ("GET", "/api/door?action=auto"),
             ("GET", "/api/door?action=set_mode&mode=0"),
+            ("GET", "/api/lamp?action=on"),
             ("GET", "/api/flame?toggle_logic=1"),
             ("GET", "/api/calibrate?temp_offset=1"),
             ("POST", "/api/guest/revoke"),
@@ -135,9 +136,13 @@ def main():
         st, hdrs, _ = req_json(admin_opener, base, "GET", "/stand-login")
         assert st == 302 and hdrs.get("Location") == "/"
 
-        # Logged-in admin CAN toggle flame logic & revoke guest session
+        # Logged-in admin CAN toggle flame logic, control lamp & revoke guest session
         st, _, _ = req_json(admin_opener, base, "GET", "/api/flame?toggle_logic=1")
         assert st == 200
+        st, _, lamp_on = req_json(admin_opener, base, "GET", "/api/lamp?action=on")
+        assert st == 200 and lamp_on["lamp"] is True and lamp_on["lampPin"] == 18
+        st, _, lamp_off = req_json(admin_opener, base, "GET", "/api/lamp?action=off")
+        assert st == 200 and lamp_off["lamp"] is False
         st, _, rev = req_json(admin_opener, base, "POST", "/api/guest/revoke", {})
         assert st == 200 and rev["guest"]["active"] is False
 

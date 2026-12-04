@@ -3,8 +3,8 @@
 namespace cfg {
 
 // Jaringan (Wi-Fi Station + Fallback AP Mandiri)
-constexpr const char *WIFI_SSID = "retmi";
-constexpr const char *WIFI_PASS = "jovankavondro";
+constexpr const char *WIFI_SSID = "Redmi 13C";
+constexpr const char *WIFI_PASS = "test123456";
 constexpr unsigned long WIFI_CONNECT_TIMEOUT_MS = 15000;
 constexpr unsigned long WIFI_RECONNECT_MS = 10000;
 constexpr const char *AP_SSID = "RumahJoglo-SmartHome";
@@ -23,6 +23,7 @@ constexpr int PIN_ECHO = 26;         // Ultrasonik HC-SR04 Echo (D26)
 constexpr int PIN_DHT = 27;          // Sensor DHT11 suhu & kelembaban (D27)
 constexpr int PIN_SDA = 21;          // OLED SSD1306 SDA
 constexpr int PIN_SCL = 22;          // OLED SSD1306 SCL
+constexpr int PIN_LAMP = 18;         // Lampu LED breadboard D18 (seri resistor 220/330 Ohm)
 
 // Servo pintu
 // Di miniatur ini pintu tertutup saat servo di 180 derajat dan terbuka di 0 derajat.

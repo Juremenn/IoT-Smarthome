@@ -334,11 +334,16 @@ button:disabled,
   gap: 12px;
 }
 
+.primary-stack,
 .sensor-stack {
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+}
+
+.card-door {
+  flex: 1;
 }
 
 .card {
@@ -576,6 +581,91 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 .btn-logic:hover:not(:disabled) {
   background-color: #E5E3DD;
   border-color: var(--border-control-hover);
+}
+
+/* ==========================================================================
+   LAMP CARD (D18)
+   ========================================================================== */
+
+.card-lamp {
+  padding: 14px 16px;
+}
+
+.lamp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lamp-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.lamp-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.icon-lamp-off {
+  background-color: var(--bg-muted);
+  color: #555B66;
+}
+
+.icon-lamp-on {
+  background-color: #FEF3C7;
+  color: #B45309;
+}
+
+.lamp-state {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.lamp-state.state-off {
+  color: #555B66;
+}
+
+.lamp-state.state-on {
+  color: #92400E;
+}
+
+.btn-lamp-toggle {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-control);
+  color: var(--ink-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color var(--ease), border-color var(--ease), color var(--ease), transform 0.1s ease;
+}
+
+.btn-lamp-toggle:hover:not(:disabled) {
+  background-color: #E5E7EB;
+  border-color: var(--border-control-hover);
+}
+
+.btn-lamp-toggle.is-on {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.btn-lamp-toggle.is-on:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+
+.btn-lamp-toggle:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .btn-logic:active:not(:disabled) {

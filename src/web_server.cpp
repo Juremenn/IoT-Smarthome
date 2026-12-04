@@ -8,13 +8,14 @@
 #include "automation.h"
 #include "config.h"
 #include "door.h"
+#include "lamp.h"
 #include "oled.h"
 #include "sensors.h"
 #include "web/web_assets.h"
 
 namespace {
 WebServer server(80);
-char jsonBuf[448];
+char jsonBuf[512];
 
 const char *boolStr(bool v) { return v ? "true" : "false"; }
 
@@ -47,6 +48,7 @@ void handleStatus() {
       "\"trigPin\":%d,\"echoPin\":%d,\"distance\":%d,\"maxDistance\":%d,"
       "\"temp\":%.1f,\"humidity\":%.1f,\"tempValid\":%s,\"dhtStatus\":\"%s\","
       "\"dhtCalibrated\":%s,\"tempOffset\":%.1f,\"humOffset\":%.1f,"
+      "\"lamp\":%s,\"lampPin\":%d,"
       "\"rawEcho\":%ld,\"ip\":\"%s\",\"uptime\":%lu}",
       boolStr(flameDetected()), flameRaw(), boolStr(flameActiveHigh()),
       doorStatusText(), triggerMode(),
@@ -54,6 +56,7 @@ void handleStatus() {
       ultrasonicTrigPin(), ultrasonicEchoPin(), ultrasonicDistance(), cfg::MAX_DISTANCE_CM,
       dhtTemperature(), dhtHumidity(), boolStr(dhtIsValid()), dhtStatusMessage(),
       boolStr(dhtIsCalibrated()), dhtTempOffset(), dhtHumOffset(),
+      boolStr(lampIsOn()), lampPin(),
       ultrasonicLastEcho(), networkIp().c_str(), millis() / 1000UL);
 
   server.sendHeader("Access-Control-Allow-Origin", "*");
@@ -84,6 +87,20 @@ void handleDoor() {
       doorCloseManual();
     } else if (action == "set_mode" && server.hasArg("mode")) {
       setTriggerMode(server.arg("mode").toInt());
+    }
+  }
+  handleStatus();
+}
+
+void handleLamp() {
+  if (server.hasArg("action")) {
+    const String &action = server.arg("action");
+    if (action == "on") {
+      lampSet(true);
+    } else if (action == "off") {
+      lampSet(false);
+    } else if (action == "toggle") {
+      lampToggle();
     }
   }
   handleStatus();
@@ -136,6 +153,7 @@ void webBegin() {
   server.on("/api/status", HTTP_GET, handleStatus);
   server.on("/api/flame", HTTP_GET, handleFlame);
   server.on("/api/door", HTTP_GET, handleDoor);
+  server.on("/api/lamp", HTTP_GET, handleLamp);
   server.on("/api/calibrate", HTTP_GET, handleCalibrate);
   server.begin();
 }

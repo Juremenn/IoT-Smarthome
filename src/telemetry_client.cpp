@@ -11,6 +11,7 @@
 #include "automation.h"
 #include "config.h"
 #include "door.h"
+#include "lamp.h"
 #include "oled.h"
 #include "sensors.h"
 #include "terminal_ui.h"
@@ -36,7 +37,7 @@ void queueServerCommand(const String &body) {
 }
 
 void telemetryTaskFn(void * /*param*/) {
-  char payload[448];
+  char payload[512];
   bool lastSendOk = false;
   WiFiClient client;
   HTTPClient http;
@@ -63,6 +64,7 @@ void telemetryTaskFn(void * /*param*/) {
           "\"trigPin\":%d,\"echoPin\":%d,\"distance\":%d,\"maxDistance\":%d,"
           "\"temp\":%.1f,\"humidity\":%.1f,\"tempValid\":%s,\"dhtStatus\":\"%s\","
           "\"dhtCalibrated\":%s,\"tempOffset\":%.1f,\"humOffset\":%.1f,"
+          "\"lamp\":%s,\"lampPin\":%d,"
           "\"rawEcho\":%ld,\"ip\":\"%s\",\"uptime\":%lu}",
           flameDetected() ? "true" : "false", flameRaw(), flameActiveHigh() ? "true" : "false",
           doorStatusText(), triggerMode(),
@@ -70,6 +72,7 @@ void telemetryTaskFn(void * /*param*/) {
           ultrasonicTrigPin(), ultrasonicEchoPin(), ultrasonicDistance(), cfg::MAX_DISTANCE_CM,
           dhtTemperature(), dhtHumidity(), dhtIsValid() ? "true" : "false", dhtStatusMessage(),
           dhtIsCalibrated() ? "true" : "false", dhtTempOffset(), dhtHumOffset(),
+          lampIsOn() ? "true" : "false", lampPin(),
           ultrasonicLastEcho(), networkIp().c_str(), millis() / 1000UL);
 
       if (http.begin(client, cfg::TELEMETRY_URL)) {
@@ -129,6 +132,12 @@ void telemetryHandle() {
     doorCloseManual();
   } else if (strcmp(cmd, "toggle_flame") == 0) {
     flameToggleLogic();
+  } else if (strcmp(cmd, "lamp_on") == 0) {
+    lampSet(true);
+  } else if (strcmp(cmd, "lamp_off") == 0) {
+    lampSet(false);
+  } else if (strcmp(cmd, "lamp_toggle") == 0) {
+    lampToggle();
   } else if (strcmp(cmd, "mode_0") == 0) {
     setTriggerMode(MODE_MANUAL);
   } else if (strcmp(cmd, "mode_3") == 0) {
