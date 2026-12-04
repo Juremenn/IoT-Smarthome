@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=16">
+  <link rel="stylesheet" href="/style.css?v=17">
 </head>
 <body>
 
@@ -284,35 +284,43 @@
       <div class="interactive-grid">
         <article class="card card-voice" id="cardVoice" aria-labelledby="voiceLabel">
           <div class="card-top">
-            <h2 class="card-title" id="voiceLabel">Kontrol Suara</h2>
-            <span class="voice-mode-tag" id="voiceModeTag">id-ID</span>
+            <h2 class="card-title voice-card-heading" id="voiceLabel">Kontrol Suara</h2>
+            <span class="voice-header-eq" id="voiceHeaderEq" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </span>
           </div>
 
           <div class="voice-center">
-            <button type="button" class="voice-mic-btn" id="btnVoiceMic" aria-label="Ketuk untuk memberi perintah suara" aria-pressed="false">
+            <button type="button" class="voice-mic-btn" id="btnVoiceMic" aria-label="Ketuk untuk memberi perintah suara pintu" aria-pressed="false">
               <svg class="voice-mic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="9" y="2" width="6" height="12" rx="3"/>
                 <path d="M5 10a7 7 0 0 0 14 0"/>
                 <line x1="12" y1="17" x2="12" y2="22"/>
                 <line x1="8" y1="22" x2="16" y2="22"/>
               </svg>
-              <span class="voice-eq-bars" aria-hidden="true">
-                <span></span><span></span><span></span><span></span>
-              </span>
+              <svg class="voice-check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
             </button>
 
             <div class="voice-status-copy">
-              <p class="voice-status-text" id="voiceStatusText">Ketuk &amp; ucapkan perintah</p>
-              <p class="voice-transcript" id="voiceTranscript" hidden></p>
+              <div class="voice-status-row">
+                <p class="voice-status-text" id="voiceStatusText">Ketuk &amp; ucapkan perintah</p>
+                <span class="voice-inline-wave" aria-hidden="true">
+                  <span></span><span></span><span></span><span></span>
+                </span>
+              </div>
+              <p class="voice-transcript" id="voiceTranscript" aria-live="polite"></p>
             </div>
           </div>
 
-          <div class="voice-chips" role="group" aria-label="Contoh perintah suara">
-            <button type="button" class="voice-chip" data-voice-phrase="Buka pintu">Buka pintu</button>
-            <button type="button" class="voice-chip" data-voice-phrase="Tutup pintu">Tutup pintu</button>
-            <button type="button" class="voice-chip" data-voice-phrase="Buka sebentar">Buka sebentar</button>
-            <button type="button" class="voice-chip" data-voice-phrase="Nyalakan lampu">Nyalakan lampu</button>
-            <button type="button" class="voice-chip" data-voice-phrase="Matikan lampu">Matikan lampu</button>
+          <div class="voice-suggestions">
+            <p class="voice-suggestions-label">Coba ucapkan:</p>
+            <div class="voice-chips" role="group" aria-label="Contoh perintah suara pintu">
+              <button type="button" class="voice-chip" data-voice-phrase="Buka pintu">&ldquo;Buka pintu&rdquo;</button>
+              <button type="button" class="voice-chip" data-voice-phrase="Tutup pintu">&ldquo;Tutup pintu&rdquo;</button>
+              <button type="button" class="voice-chip" data-voice-phrase="Buka sebentar">&ldquo;Buka sebentar&rdquo;</button>
+            </div>
           </div>
         </article>
 
@@ -510,11 +518,13 @@
   </div>
 </nav>
 
+<div class="voice-toast" id="voiceToast" role="status" aria-live="polite" hidden></div>
+
 <audio id="audioWelcome" src="/welcome.mp3?v=6" preload="auto"></audio>
 <audio id="audioTour" preload="auto"></audio>
 <audio id="audioAlarm" src="/alarm.mp3" preload="auto" loop></audio>
-<script src="/qr.js?v=16" defer></script>
-<script src="/voice.js?v=16" defer></script>
-<script src="/app.js?v=16" defer></script>
+<script src="/qr.js?v=17" defer></script>
+<script src="/voice.js?v=17" defer></script>
+<script src="/app.js?v=17" defer></script>
 </body>
 </html>

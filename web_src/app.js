@@ -1741,10 +1741,11 @@
   }
 
   // Bottom Grid: Voice Command + QR Remote Access
+  const cardVoice = $('cardVoice');
   const btnVoiceMic = $('btnVoiceMic');
-  const voiceModeTag = $('voiceModeTag');
   const voiceStatusText = $('voiceStatusText');
   const voiceTranscript = $('voiceTranscript');
+  const voiceToast = $('voiceToast');
   const remoteQrBox = $('remoteQrBox');
   const remoteQrUrl = $('remoteQrUrl');
   const guestEmptyText = $('guestEmptyText');
@@ -1835,75 +1836,135 @@
     });
   }
 
-  function handleVoicePhrase(phrase) {
-    const clean = String(phrase || '').trim();
-    if (!clean) return;
-    if (voiceTranscript) {
-      voiceTranscript.textContent = `"${clean}"`;
-      voiceTranscript.hidden = false;
+  const VOICE_IDLE_LABEL = 'Ketuk & ucapkan perintah';
+  const VOICE_COOLDOWN_MS = 2000;
+  let voiceResetTimer = null;
+  let voiceToastTimer = null;
+  let voiceToastHideTimer = null;
+  let lastVoiceCmdAt = 0;
+
+  function showVoiceToast(message) {
+    if (!voiceToast || !message) return;
+    if (voiceToastTimer) clearTimeout(voiceToastTimer);
+    if (voiceToastHideTimer) clearTimeout(voiceToastHideTimer);
+    voiceToast.textContent = message;
+    voiceToast.hidden = false;
+    void voiceToast.offsetWidth;
+    voiceToast.classList.add('is-visible');
+    voiceToastTimer = setTimeout(() => {
+      voiceToast.classList.remove('is-visible');
+      voiceToastHideTimer = setTimeout(() => {
+        voiceToast.hidden = true;
+      }, 240);
+    }, 2800);
+  }
+
+  function setVoiceState(mode, statusMsg, transcriptMsg) {
+    if (voiceResetTimer) {
+      clearTimeout(voiceResetTimer);
+      voiceResetTimer = null;
     }
-    const parsed = window.JogloVoice ? window.JogloVoice.parseCommand(clean) : null;
-    if (!parsed) {
-      if (voiceStatusText) voiceStatusText.textContent = 'Perintah belum dikenali';
-      triggerGuideReaction('Coba ucapkan "Buka pintu", "Tutup pintu", atau "Nyalakan lampu".');
-      return;
+    const listening = mode === 'listening';
+    const success = mode === 'success';
+    if (cardVoice) {
+      cardVoice.classList.toggle('is-listening', listening);
+      cardVoice.classList.toggle('is-success', success);
     }
-    if (voiceStatusText) voiceStatusText.textContent = parsed.label;
-    if (parsed.target === 'lamp') {
-      executeLampAction(parsed.action, true, parsed.id);
-    } else {
-      executeDoorAction(parsed.action, true);
+    if (btnVoiceMic) {
+      btnVoiceMic.classList.toggle('is-listening', listening);
+      btnVoiceMic.classList.toggle('is-success', success);
+      btnVoiceMic.setAttribute('aria-pressed', listening ? 'true' : 'false');
+    }
+    if (voiceStatusText && typeof statusMsg === 'string') {
+      voiceStatusText.textContent = statusMsg;
+    }
+    if (voiceTranscript && typeof transcriptMsg === 'string') {
+      voiceTranscript.textContent = transcriptMsg;
+    }
+    if (success) {
+      voiceResetTimer = setTimeout(() => {
+        setVoiceState('idle', VOICE_IDLE_LABEL, '');
+      }, 2000);
+    } else if (mode === 'error') {
+      voiceResetTimer = setTimeout(() => {
+        setVoiceState('idle', VOICE_IDLE_LABEL, '');
+      }, 2400);
     }
   }
 
+  function handleVoicePhrase(phrase) {
+    const clean = String(phrase || '').trim();
+    if (!clean) return;
+    const quoted = `"${clean}"`;
+    const parsed = window.JogloVoice ? window.JogloVoice.parseCommand(clean) : null;
+    if (!parsed || parsed.target !== 'door') {
+      setVoiceState('error', "Perintah tidak dikenali, coba 'Buka pintu'", quoted);
+      triggerGuideReaction('Perintah tidak dikenali, coba ucapkan "Buka pintu", "Tutup pintu", atau "Buka sebentar".');
+      return;
+    }
+    if (lastData && lastData.flame) {
+      setVoiceState('error', 'Pintu dikunci evakuasi api', quoted);
+      triggerGuideReaction('Bahaya api aktif! Pintu evakuasi tetap terbuka penuh.');
+      return;
+    }
+    const now = Date.now();
+    const waitMs = VOICE_COOLDOWN_MS - (now - lastVoiceCmdAt);
+    if (waitMs > 0) {
+      const waitSec = Math.max(0.5, Math.ceil(waitMs / 100) / 10).toFixed(1);
+      showVoiceToast(`Tunggu sebentar (jeda ${waitSec} detik)`);
+      setVoiceState('idle', VOICE_IDLE_LABEL, '');
+      return;
+    }
+    lastVoiceCmdAt = now;
+    executeDoorAction(parsed.action, true);
+    setVoiceState('success', parsed.doneLabel || parsed.label, quoted);
+  }
+
   if (btnVoiceMic) {
+    const secureOk = Boolean(window.isSecureContext);
     const voiceSupported = Boolean(window.JogloVoice && window.JogloVoice.isSupported());
-    if (!voiceSupported) {
-      if (voiceModeTag) voiceModeTag.textContent = 'Tidak didukung';
-      if (voiceStatusText) voiceStatusText.textContent = 'Browser ini tidak mendukung mikrofon suara';
-      btnVoiceMic.disabled = true;
-    } else {
-      const voiceCtrl = window.JogloVoice.createController({
+    let voiceCtrl = null;
+
+    if (secureOk && voiceSupported) {
+      voiceCtrl = window.JogloVoice.createController({
         onStart: () => {
-          btnVoiceMic.classList.add('is-listening');
-          btnVoiceMic.setAttribute('aria-pressed', 'true');
-          if (voiceModeTag) voiceModeTag.textContent = 'Aktif';
-          if (voiceStatusText) voiceStatusText.textContent = 'Mendengarkan...';
-          if (voiceTranscript) voiceTranscript.hidden = true;
+          setVoiceState('listening', 'Mendengarkan...', '');
         },
-        onTranscript: (text, isFinal) => {
+        onTranscript: text => {
           if (voiceTranscript) {
             voiceTranscript.textContent = `"${text}"`;
-            voiceTranscript.hidden = false;
-          }
-          if (!isFinal && voiceStatusText) {
-            voiceStatusText.textContent = 'Mendengar suara...';
           }
         },
-        onCommand: (parsed, rawText) => {
+        onCommand: (_parsed, rawText) => {
           handleVoicePhrase(rawText);
         },
         onError: msg => {
-          btnVoiceMic.classList.remove('is-listening');
-          btnVoiceMic.setAttribute('aria-pressed', 'false');
-          if (voiceModeTag) voiceModeTag.textContent = 'id-ID';
-          if (voiceStatusText) voiceStatusText.textContent = msg;
+          setVoiceState('error', msg, '');
         },
         onEnd: hadResult => {
-          btnVoiceMic.classList.remove('is-listening');
-          btnVoiceMic.setAttribute('aria-pressed', 'false');
-          if (voiceModeTag) voiceModeTag.textContent = 'id-ID';
-          if (!hadResult && voiceStatusText && voiceStatusText.textContent === 'Mendengarkan...') {
-            voiceStatusText.textContent = 'Ketuk & ucapkan perintah';
+          if (!hadResult) {
+            setVoiceState('idle', VOICE_IDLE_LABEL, '');
+          } else if (cardVoice && cardVoice.classList.contains('is-listening')) {
+            cardVoice.classList.remove('is-listening');
+            btnVoiceMic.classList.remove('is-listening');
+            btnVoiceMic.setAttribute('aria-pressed', 'false');
           }
         },
       });
-
-      btnVoiceMic.addEventListener('click', () => {
-        hapticTap();
-        voiceCtrl.start();
-      });
     }
+
+    btnVoiceMic.addEventListener('click', () => {
+      hapticTap();
+      if (!window.isSecureContext) {
+        showVoiceToast('Mikrofon membutuhkan koneksi HTTPS');
+        return;
+      }
+      if (!window.JogloVoice || !window.JogloVoice.isSupported()) {
+        showVoiceToast('Browser ini belum mendukung mikrofon suara');
+        return;
+      }
+      if (voiceCtrl) voiceCtrl.start();
+    });
   }
 
   document.querySelectorAll('.voice-chip[data-voice-phrase]').forEach(chip => {

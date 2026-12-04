@@ -1,5 +1,5 @@
 /**
- * Rumah Joglo - Shared Indonesian Web Speech Recognition & Command Parser
+ * Rumah Joglo - Indonesian Web Speech Recognition & SG90 Door Intent Parser
  */
 (() => {
   'use strict';
@@ -25,37 +25,33 @@
       .trim();
     if (!clean) return null;
 
-    if (/(lampu|penerangan|cahaya|teras)/.test(clean)) {
-      let lampId = null;
-      const numMatch = clean.match(/\b([1-2])\b/);
-      if (numMatch) {
-        lampId = Number(numMatch[1]);
-      } else if (/\bsatu\b/.test(clean)) lampId = 1;
-      else if (/\bdua\b/.test(clean)) lampId = 2;
-
-      if (/(semua|seluruh|semuanya)/.test(clean)) {
-        lampId = null;
-      }
-
-      const suffix = lampId ? `Lampu ${lampId}` : 'semua lampu';
-      if (/(mati|padam|off|gelap)/.test(clean)) {
-        return { target: 'lamp', id: lampId, action: 'off', label: `Matikan ${suffix}` };
-      }
-      if (/(nyala|hidup|on|terang)/.test(clean)) {
-        return { target: 'lamp', id: lampId, action: 'on', label: `Nyalakan ${suffix}` };
-      }
-      return { target: 'lamp', id: lampId, action: 'toggle', label: `Ubah ${suffix}` };
+    if (/(sebentar|bentar|sesaat|2\s*detik|dua\s*detik|otomatis|auto|keluar\s*masuk)/.test(clean)) {
+      return {
+        target: 'door',
+        action: 'auto',
+        label: 'Membuka 2 detik...',
+        doneLabel: 'Pintu dibuka 2 detik',
+      };
     }
 
-    if (/(sebentar|2\s*detik|dua\s*detik|otomatis|auto|keluar\s*masuk)/.test(clean)) {
-      return { target: 'door', action: 'auto', label: 'Buka 2 detik' };
+    if (/(tutup|tutupin|tutupkan|tutuplah|rapat|rapatkan|kunci|kunciin|kuncilah|close)/.test(clean)) {
+      return {
+        target: 'door',
+        action: 'close',
+        label: 'Menutup pintu...',
+        doneLabel: 'Pintu ditutup',
+      };
     }
-    if (/(tutup|tutuplah|rapat|kunci)/.test(clean)) {
-      return { target: 'door', action: 'close', label: 'Tutup pintu' };
+
+    if (/(buka|bukain|bukakan|bukalah|terbuka|open)/.test(clean)) {
+      return {
+        target: 'door',
+        action: 'open',
+        label: 'Membuka pintu...',
+        doneLabel: 'Pintu dibuka',
+      };
     }
-    if (/(buka|bukalah|terbuka)/.test(clean)) {
-      return { target: 'door', action: 'open', label: 'Buka terus' };
-    }
+
     return null;
   }
 
@@ -79,7 +75,7 @@
     function start() {
       if (!Ctor) {
         if (typeof cb.onError === 'function') {
-          cb.onError('Browser ini belum mendukung pengenalan suara.');
+          cb.onError('Browser ini belum mendukung pengenalan suara.', 'unsupported');
         }
         return false;
       }
@@ -127,11 +123,11 @@
 
       recognition.onerror = event => {
         const code = event && event.error ? event.error : 'unknown';
-        let msg = 'Gagal menangkap suara. Coba ucapkan lagi.';
+        let msg = 'Gagal menangkap suara, coba lagi.';
         if (code === 'not-allowed' || code === 'service-not-allowed') {
-          msg = 'Izin mikrofon ditolak. Aktifkan akses mikrofon di browser.';
+          msg = 'Izin mikrofon ditolak di browser.';
         } else if (code === 'no-speech') {
-          msg = 'Tidak ada suara terdengar. Ketuk mikrofon lalu coba lagi.';
+          msg = 'Suara tidak terdengar, coba ucapkan lagi.';
         } else if (code === 'audio-capture') {
           msg = 'Mikrofon tidak terdeteksi di perangkat ini.';
         }
@@ -153,7 +149,7 @@
         listening = false;
         recognition = null;
         if (typeof cb.onError === 'function') {
-          cb.onError('Pengenalan suara sedang sibuk. Coba ketuk lagi.');
+          cb.onError('Mikrofon sedang sibuk, ketuk sekali lagi.', 'busy');
         }
         return false;
       }
