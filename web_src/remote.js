@@ -27,8 +27,8 @@
   const btnAuto = $('btnRemoteAuto');
   const btnOpen = $('btnRemoteOpen');
   const btnClose = $('btnRemoteClose');
-  const lampStateEl = $('remoteLampState');
-  const btnLamp = $('btnRemoteLamp');
+  const lampCountEl = $('remoteLampCount');
+  const btnLampAll = $('btnRemoteLampAll');
 
   const distValueEl = $('remoteDistValue');
   const distNoteEl = $('remoteDistNote');
@@ -75,11 +75,11 @@
       if (btn) btn.disabled = lockAll;
     });
     if (lockLampToo || !lockAll) {
-      [btnLamp, btnRemoteVoice].forEach(btn => {
+      [btnLampAll, btnRemoteVoice].forEach(btn => {
         if (btn) btn.disabled = lockAll;
       });
-      document.querySelectorAll('.voice-chip').forEach(chip => {
-        chip.disabled = lockAll;
+      document.querySelectorAll('.remote-lamp-tile, .voice-chip').forEach(el => {
+        el.disabled = lockAll;
       });
     }
   }
@@ -187,16 +187,29 @@
       flameNoteEl.textContent = isFlame ? 'Pintu evakuasi dikunci terbuka' : 'Mode siaga normal';
     }
 
-    if (typeof d.lamp === 'boolean') {
-      if (lampStateEl) {
-        lampStateEl.textContent = d.lamp ? 'Menyala' : 'Mati';
-        lampStateEl.classList.toggle('is-on', d.lamp);
+    const lampArr = Array.isArray(d.lamps) && d.lamps.length === 6
+      ? d.lamps.map(Boolean)
+      : (typeof d.lamp === 'boolean' ? [d.lamp, d.lamp, d.lamp, d.lamp, d.lamp, d.lamp] : null);
+    if (lampArr) {
+      const onCount = lampArr.filter(Boolean).length;
+      const anyOn = onCount > 0;
+      if (lampCountEl) {
+        lampCountEl.textContent = `${onCount}/6 menyala`;
+        lampCountEl.classList.toggle('is-on', anyOn);
       }
-      if (btnLamp) {
-        btnLamp.textContent = d.lamp ? 'Matikan' : 'Nyalakan';
-        btnLamp.classList.toggle('is-on', d.lamp);
-        btnLamp.setAttribute('aria-pressed', d.lamp ? 'true' : 'false');
+      if (btnLampAll) {
+        btnLampAll.textContent = anyOn ? 'Matikan semua' : 'Nyalakan semua';
+        btnLampAll.classList.toggle('is-on', anyOn);
+        btnLampAll.setAttribute('aria-pressed', anyOn ? 'true' : 'false');
       }
+      document.querySelectorAll('.remote-lamp-tile[data-lamp-id]').forEach(tile => {
+        const idx = Number(tile.getAttribute('data-lamp-id')) - 1;
+        if (idx >= 0 && idx < 6) {
+          const isOn = lampArr[idx];
+          tile.classList.toggle('is-on', isOn);
+          tile.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        }
+      });
     }
 
     setControlsDisabled(isFlame, false);
@@ -264,9 +277,18 @@
     });
   }
 
-  function sendGuestLamp(action) {
-    return sendGuestControl(`/api/lamp?action=${encodeURIComponent(action)}`, data => {
-      showFeedback(data && data.lamp ? 'Lampu dinyalakan.' : 'Lampu dimatikan.', '');
+  function sendGuestLamp(action, lampId) {
+    const id = Number(lampId);
+    const hasId = id >= 1 && id <= 6;
+    const url = hasId
+      ? `/api/lamp?id=${id}&action=${encodeURIComponent(action)}`
+      : `/api/lamp?action=${encodeURIComponent(action)}`;
+    return sendGuestControl(url, data => {
+      if (hasId && data && Array.isArray(data.lamps)) {
+        showFeedback(data.lamps[id - 1] ? `Lampu ${id} dinyalakan.` : `Lampu ${id} dimatikan.`, '');
+      } else {
+        showFeedback(data && data.lamp ? 'Semua lampu dinyalakan.' : 'Semua lampu dimatikan.', '');
+      }
     });
   }
 
@@ -341,7 +363,13 @@
   if (btnAuto) btnAuto.addEventListener('click', () => sendGuestDoor('auto'));
   if (btnOpen) btnOpen.addEventListener('click', () => sendGuestDoor('open'));
   if (btnClose) btnClose.addEventListener('click', () => sendGuestDoor('close'));
-  if (btnLamp) btnLamp.addEventListener('click', () => sendGuestLamp('toggle'));
+  if (btnLampAll) btnLampAll.addEventListener('click', () => sendGuestLamp('toggle', null));
+  document.querySelectorAll('.remote-lamp-tile[data-lamp-id]').forEach(tile => {
+    tile.addEventListener('click', () => {
+      const id = Number(tile.getAttribute('data-lamp-id'));
+      sendGuestLamp('toggle', id);
+    });
+  });
 
   if (btnRemoteRejoin) {
     btnRemoteRejoin.addEventListener('click', () => {
@@ -379,7 +407,7 @@
     }
     if (remoteVoiceStatus) remoteVoiceStatus.textContent = parsed.label;
     if (parsed.target === 'lamp') {
-      sendGuestLamp(parsed.action);
+      sendGuestLamp(parsed.action, parsed.id);
     } else {
       sendGuestDoor(parsed.action);
     }

@@ -19,7 +19,9 @@
   let doorHoldUntil = 0;
   let expectedDoorMode = null;
   let lampHoldUntil = 0;
-  let expectedLampState = null;
+  let expectedLampMask = null;
+  let currentLamps = [false, false, false, false, false, false];
+  const LAMP_PINS = [18, 19, 23, 32, 33, 4];
   let isAudioUnlocked = false;
   let prevFlameState = false;
 
@@ -255,24 +257,41 @@
     }
   }
 
-  function applyLampVisual(isOn) {
-    const lampBadge = $('lampBadge');
-    const lampState = $('lampStatusText');
-    const lampBtn = $('btnLampToggle');
-    const on = Boolean(isOn);
+  function lampsToMask(arr) {
+    let m = 0;
+    for (let i = 0; i < 6; i += 1) {
+      if (arr[i]) m |= (1 << i);
+    }
+    return m;
+  }
 
-    if (lampBadge) {
-      lampBadge.className = on ? 'icon-box icon-lamp-on' : 'icon-box icon-lamp-off';
+  function applyLampsVisual(lampsArr) {
+    const arr = Array.isArray(lampsArr) && lampsArr.length === 6
+      ? lampsArr.map(Boolean)
+      : [false, false, false, false, false, false];
+    currentLamps = arr;
+    const onCount = arr.filter(Boolean).length;
+    const anyOn = onCount > 0;
+
+    const countEl = $('lampCountText');
+    if (countEl) {
+      countEl.textContent = `${onCount}/6 menyala`;
+      countEl.classList.toggle('has-active', anyOn);
     }
-    if (lampState) {
-      lampState.textContent = on ? 'Menyala' : 'Mati';
-      lampState.className = on ? 'lamp-state state-on' : 'lamp-state state-off';
+    const allBtn = $('btnLampAll');
+    if (allBtn) {
+      allBtn.textContent = anyOn ? 'Matikan semua' : 'Nyalakan semua';
+      allBtn.classList.toggle('is-on', anyOn);
+      allBtn.setAttribute('aria-pressed', anyOn ? 'true' : 'false');
     }
-    if (lampBtn) {
-      lampBtn.textContent = on ? 'Matikan' : 'Nyalakan';
-      lampBtn.classList.toggle('is-on', on);
-      lampBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    }
+    document.querySelectorAll('.lamp-tile[data-lamp-id]').forEach(tile => {
+      const idx = Number(tile.getAttribute('data-lamp-id')) - 1;
+      if (idx >= 0 && idx < 6) {
+        const isOn = Boolean(arr[idx]);
+        tile.classList.toggle('is-on', isOn);
+        tile.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+      }
+    });
   }
 
   function renderDashboard(d) {
@@ -286,16 +305,25 @@
       applyDoorVisual(d.door, isEvacuation);
     }
 
-    if (typeof d.lamp === 'boolean') {
-      if (expectedLampState === null || d.lamp === expectedLampState || now >= lampHoldUntil) {
-        expectedLampState = null;
+    if (Array.isArray(d.lamps) && d.lamps.length === 6) {
+      const serverMask = lampsToMask(d.lamps);
+      if (expectedLampMask === null || serverMask === expectedLampMask || now >= lampHoldUntil) {
+        expectedLampMask = null;
         lampHoldUntil = 0;
-        applyLampVisual(d.lamp);
+        applyLampsVisual(d.lamps);
+      }
+    } else if (typeof d.lamp === 'boolean') {
+      const fallbackArr = [d.lamp, d.lamp, d.lamp, d.lamp, d.lamp, d.lamp];
+      const serverMask = lampsToMask(fallbackArr);
+      if (expectedLampMask === null || serverMask === expectedLampMask || now >= lampHoldUntil) {
+        expectedLampMask = null;
+        lampHoldUntil = 0;
+        applyLampsVisual(fallbackArr);
       }
     }
     const infoLampPin = $('infoLampPin');
-    if (infoLampPin && typeof d.lampPin === 'number') {
-      infoLampPin.textContent = `D${d.lampPin}`;
+    if (infoLampPin && Array.isArray(d.lampPins) && d.lampPins.length) {
+      infoLampPin.textContent = d.lampPins.map(p => `D${p}`).join(', ');
     }
 
     const cardFlame = $('cardFlame');
@@ -467,27 +495,53 @@
   $('btnDoorOpen').addEventListener('click', () => executeDoorAction('open', false));
   $('btnDoorClose').addEventListener('click', () => executeDoorAction('close', false));
 
-  function executeLampAction(action, fromVoice) {
-    const currentOn = Boolean(lastData && lastData.lamp);
-    const nextOn = action === 'on' ? true : (action === 'off' ? false : !currentOn);
+  function executeLampAction(action, fromVoice, lampId) {
+    const nextArr = currentLamps.slice();
+    const id = Number(lampId);
+    let url = '';
+    let msg = '';
+
+    if (id >= 1 && id <= 6) {
+      const idx = id - 1;
+      const nextOn = action === 'on' ? true : (action === 'off' ? false : !nextArr[idx]);
+      nextArr[idx] = nextOn;
+      const pinLabel = `D${LAMP_PINS[idx]}`;
+      url = `/api/lamp?id=${id}&action=${nextOn ? 'on' : 'off'}`;
+      msg = nextOn
+        ? `${fromVoice ? 'Siap! ' : ''}Lampu ${id} (${pinLabel}) dinyalakan.`
+        : `${fromVoice ? 'Siap! ' : ''}Lampu ${id} (${pinLabel}) dimatikan.`;
+    } else {
+      const anyOn = nextArr.some(Boolean);
+      const nextAll = action === 'on' ? true : (action === 'off' ? false : !anyOn);
+      for (let i = 0; i < 6; i += 1) nextArr[i] = nextAll;
+      url = `/api/lamp?action=${nextAll ? 'on' : 'off'}`;
+      msg = nextAll
+        ? `${fromVoice ? 'Siap! ' : ''}Semua lampu (1-6) dinyalakan.`
+        : `${fromVoice ? 'Siap! ' : ''}Semua lampu (1-6) dimatikan.`;
+    }
+
     hapticTap();
-    expectedLampState = nextOn;
+    expectedLampMask = lampsToMask(nextArr);
     lampHoldUntil = Date.now() + 2000;
-    const msg = nextOn
-      ? (fromVoice ? 'Siap! Lampu Rumah Joglo dinyalakan.' : 'Lampu Rumah Joglo dinyalakan.')
-      : (fromVoice ? 'Siap! Lampu Rumah Joglo dimatikan.' : 'Lampu Rumah Joglo dimatikan.');
     triggerGuideReaction(msg);
     sendCommand(
-      `/api/lamp?action=${encodeURIComponent(nextOn ? 'on' : 'off')}`,
-      () => applyLampVisual(nextOn),
+      url,
+      () => applyLampsVisual(nextArr),
       'Gagal mengubah status lampu. Periksa koneksi ESP32.'
     );
   }
 
-  const btnLampToggle = $('btnLampToggle');
-  if (btnLampToggle) {
-    btnLampToggle.addEventListener('click', () => executeLampAction('toggle', false));
+  const btnLampAll = $('btnLampAll');
+  if (btnLampAll) {
+    btnLampAll.addEventListener('click', () => executeLampAction('toggle', false, null));
   }
+
+  document.querySelectorAll('.lamp-tile[data-lamp-id]').forEach(tile => {
+    tile.addEventListener('click', () => {
+      const id = Number(tile.getAttribute('data-lamp-id'));
+      executeLampAction('toggle', false, id);
+    });
+  });
 
   $('btnFlameToggleLogic').addEventListener('click', () => {
     hapticTap();
@@ -1794,7 +1848,7 @@
     }
     if (voiceStatusText) voiceStatusText.textContent = parsed.label;
     if (parsed.target === 'lamp') {
-      executeLampAction(parsed.action, true);
+      executeLampAction(parsed.action, true, parsed.id);
     } else {
       executeDoorAction(parsed.action, true);
     }

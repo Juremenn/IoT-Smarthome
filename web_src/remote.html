@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/remote.css?v=12">
+  <link rel="stylesheet" href="/remote.css?v=14">
 </head>
 <body>
   <main class="remote-shell">
@@ -82,12 +82,38 @@
         </article>
 
         <article class="remote-card remote-lamp-card" aria-labelledby="remoteLampLabel">
-          <div class="remote-lamp-row">
+          <div class="remote-lamp-header">
             <div class="remote-lamp-copy">
-              <h2 class="card-label" id="remoteLampLabel">Lampu LED (D18)</h2>
-              <p class="lamp-badge" id="remoteLampState">Mati</p>
+              <h2 class="card-label" id="remoteLampLabel">Lampu LED</h2>
+              <span class="lamp-count-chip" id="remoteLampCount">0/6 menyala</span>
             </div>
-            <button type="button" class="btn-lamp-remote" id="btnRemoteLamp" aria-pressed="false">Nyalakan</button>
+            <button type="button" class="btn-lamp-remote" id="btnRemoteLampAll" aria-pressed="false">Nyalakan semua</button>
+          </div>
+          <div class="remote-lamp-grid" role="group" aria-label="Kontrol 6 Lampu LED">
+            <button type="button" class="remote-lamp-tile" data-lamp-id="1" aria-pressed="false">
+              <span class="tile-name">Lampu 1</span>
+              <span class="tile-pin">D18</span>
+            </button>
+            <button type="button" class="remote-lamp-tile" data-lamp-id="2" aria-pressed="false">
+              <span class="tile-name">Lampu 2</span>
+              <span class="tile-pin">D19</span>
+            </button>
+            <button type="button" class="remote-lamp-tile" data-lamp-id="3" aria-pressed="false">
+              <span class="tile-name">Lampu 3</span>
+              <span class="tile-pin">D23</span>
+            </button>
+            <button type="button" class="remote-lamp-tile" data-lamp-id="4" aria-pressed="false">
+              <span class="tile-name">Lampu 4</span>
+              <span class="tile-pin">D32</span>
+            </button>
+            <button type="button" class="remote-lamp-tile" data-lamp-id="5" aria-pressed="false">
+              <span class="tile-name">Lampu 5</span>
+              <span class="tile-pin">D33</span>
+            </button>
+            <button type="button" class="remote-lamp-tile" data-lamp-id="6" aria-pressed="false">
+              <span class="tile-name">Lampu 6</span>
+              <span class="tile-pin">D4</span>
+            </button>
           </div>
         </article>
 
@@ -152,7 +178,7 @@
     </section>
   </main>
 
-  <script src="/voice.js?v=12" defer></script>
-  <script src="/remote.js?v=12" defer></script>
+  <script src="/voice.js?v=14" defer></script>
+  <script src="/remote.js?v=14" defer></script>
 </body>
 </html>

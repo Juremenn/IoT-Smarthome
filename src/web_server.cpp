@@ -15,7 +15,7 @@
 
 namespace {
 WebServer server(80);
-char jsonBuf[512];
+char jsonBuf[640];
 
 const char *boolStr(bool v) { return v ? "true" : "false"; }
 
@@ -48,7 +48,8 @@ void handleStatus() {
       "\"trigPin\":%d,\"echoPin\":%d,\"distance\":%d,\"maxDistance\":%d,"
       "\"temp\":%.1f,\"humidity\":%.1f,\"tempValid\":%s,\"dhtStatus\":\"%s\","
       "\"dhtCalibrated\":%s,\"tempOffset\":%.1f,\"humOffset\":%.1f,"
-      "\"lamp\":%s,\"lampPin\":%d,"
+      "\"lamp\":%s,\"lampMask\":%u,"
+      "\"lamps\":[%s,%s,%s,%s,%s,%s],\"lampPins\":[18,19,23,32,33,4],"
       "\"rawEcho\":%ld,\"ip\":\"%s\",\"uptime\":%lu}",
       boolStr(flameDetected()), flameRaw(), boolStr(flameActiveHigh()),
       doorStatusText(), triggerMode(),
@@ -56,7 +57,9 @@ void handleStatus() {
       ultrasonicTrigPin(), ultrasonicEchoPin(), ultrasonicDistance(), cfg::MAX_DISTANCE_CM,
       dhtTemperature(), dhtHumidity(), boolStr(dhtIsValid()), dhtStatusMessage(),
       boolStr(dhtIsCalibrated()), dhtTempOffset(), dhtHumOffset(),
-      boolStr(lampIsOn()), lampPin(),
+      boolStr(lampAnyOn()), static_cast<unsigned int>(lampMask()),
+      boolStr(lampIsOn(0)), boolStr(lampIsOn(1)), boolStr(lampIsOn(2)),
+      boolStr(lampIsOn(3)), boolStr(lampIsOn(4)), boolStr(lampIsOn(5)),
       ultrasonicLastEcho(), networkIp().c_str(), millis() / 1000UL);
 
   server.sendHeader("Access-Control-Allow-Origin", "*");
@@ -93,15 +96,16 @@ void handleDoor() {
 }
 
 void handleLamp() {
-  if (server.hasArg("action")) {
-    const String &action = server.arg("action");
-    if (action == "on") {
-      lampSet(true);
-    } else if (action == "off") {
-      lampSet(false);
-    } else if (action == "toggle") {
-      lampToggle();
-    }
+  const String action = server.hasArg("action") ? server.arg("action") : String("toggle");
+  int idx = server.hasArg("id") ? (server.arg("id").toInt() - 1) : -1;
+  if (idx >= 0 && idx < cfg::LAMP_COUNT) {
+    if (action == "on") lampSet(idx, true);
+    else if (action == "off") lampSet(idx, false);
+    else lampToggle(idx);
+  } else {
+    if (action == "on") lampSetAll(true);
+    else if (action == "off") lampSetAll(false);
+    else lampToggleAll();
   }
   handleStatus();
 }

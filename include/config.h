@@ -23,7 +23,8 @@ constexpr int PIN_ECHO = 26;         // Ultrasonik HC-SR04 Echo (D26)
 constexpr int PIN_DHT = 27;          // Sensor DHT11 suhu & kelembaban (D27)
 constexpr int PIN_SDA = 21;          // OLED SSD1306 SDA
 constexpr int PIN_SCL = 22;          // OLED SSD1306 SCL
-constexpr int PIN_LAMP = 18;         // Lampu LED breadboard D18 (seri resistor 220/330 Ohm)
+constexpr int LAMP_COUNT = 6;        // 6 Lampu LED breadboard + resistor 220 Ohm
+constexpr int PIN_LAMPS[LAMP_COUNT] = {18, 19, 23, 32, 33, 4};  // Lampu 1-6: D18, D19, D23, D32, D33, D4
 
 // Servo pintu
 // Di miniatur ini pintu tertutup saat servo di 180 derajat dan terbuka di 0 derajat.

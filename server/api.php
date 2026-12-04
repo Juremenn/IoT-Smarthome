@@ -424,11 +424,16 @@ if (strpos($uri, "/api/door") !== false && isset($_GET["action"])) {
     }
 } elseif (strpos($uri, "/api/lamp") !== false) {
     $act = $_GET["action"] ?? "toggle";
+    $lampId = isset($_GET["id"]) ? intval($_GET["id"]) : 0;
     if (!$isAdmin) {
         requireGuestWithCooldown($gFile, $guestToken, false, false);
     }
     if (in_array($act, ["on", "off", "toggle"], true)) {
-        file_put_contents($cFile, "lamp_" . $act);
+        if ($lampId >= 1 && $lampId <= 6) {
+            file_put_contents($cFile, "lamp_{$lampId}_{$act}");
+        } else {
+            file_put_contents($cFile, "lamp_" . $act);
+        }
         $wroteCmd = true;
     }
 } elseif (strpos($uri, "/api/flame") !== false && isset($_GET["toggle_logic"])) {

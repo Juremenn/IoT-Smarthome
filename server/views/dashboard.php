@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=13">
+  <link rel="stylesheet" href="/style.css?v=14">
 </head>
 <body>
 
@@ -189,23 +189,58 @@
             </div>
           </article>
 
-          <!-- Kontrol Lampu LED (D18) -->
+          <!-- Kontrol 6 Lampu LED (D18, D19, D23, D32, D33, D4) -->
           <article class="card card-lamp" id="cardLamp" aria-labelledby="lampLabel">
-            <div class="lamp-row">
-              <div class="lamp-info">
-                <div class="icon-box icon-lamp-off" id="lampBadge" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M9 18h6"/>
-                    <path d="M10 22h4"/>
-                    <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/>
-                  </svg>
-                </div>
-                <div class="lamp-copy">
-                  <h2 class="card-title" id="lampLabel">Lampu</h2>
-                  <p class="lamp-state state-off" id="lampStatusText">Mati</p>
-                </div>
+            <div class="lamp-header">
+              <div class="lamp-header-copy">
+                <h2 class="card-title" id="lampLabel">Lampu</h2>
+                <span class="lamp-count-badge" id="lampCountText">0/6 menyala</span>
               </div>
-              <button type="button" class="btn-lamp-toggle" id="btnLampToggle" aria-pressed="false">Nyalakan</button>
+              <button type="button" class="btn-lamp-all" id="btnLampAll" aria-pressed="false">Nyalakan semua</button>
+            </div>
+            <div class="lamp-grid" role="group" aria-label="Kontrol 6 Lampu LED">
+              <button type="button" class="lamp-tile" data-lamp-id="1" aria-pressed="false">
+                <svg class="lamp-tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/>
+                </svg>
+                <span class="lamp-tile-name">Lampu 1</span>
+                <span class="lamp-tile-pin">D18</span>
+              </button>
+              <button type="button" class="lamp-tile" data-lamp-id="2" aria-pressed="false">
+                <svg class="lamp-tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/>
+                </svg>
+                <span class="lamp-tile-name">Lampu 2</span>
+                <span class="lamp-tile-pin">D19</span>
+              </button>
+              <button type="button" class="lamp-tile" data-lamp-id="3" aria-pressed="false">
+                <svg class="lamp-tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/>
+                </svg>
+                <span class="lamp-tile-name">Lampu 3</span>
+                <span class="lamp-tile-pin">D23</span>
+              </button>
+              <button type="button" class="lamp-tile" data-lamp-id="4" aria-pressed="false">
+                <svg class="lamp-tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/>
+                </svg>
+                <span class="lamp-tile-name">Lampu 4</span>
+                <span class="lamp-tile-pin">D32</span>
+              </button>
+              <button type="button" class="lamp-tile" data-lamp-id="5" aria-pressed="false">
+                <svg class="lamp-tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/>
+                </svg>
+                <span class="lamp-tile-name">Lampu 5</span>
+                <span class="lamp-tile-pin">D33</span>
+              </button>
+              <button type="button" class="lamp-tile" data-lamp-id="6" aria-pressed="false">
+                <svg class="lamp-tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/>
+                </svg>
+                <span class="lamp-tile-name">Lampu 6</span>
+                <span class="lamp-tile-pin">D4</span>
+              </button>
             </div>
           </article>
         </div>
@@ -360,8 +395,8 @@
               <dd class="pin-val">D13 (cadangan D12)</dd>
             </div>
             <div class="pinout-row">
-              <dt>Lampu LED</dt>
-              <dd class="pin-val" id="infoLampPin">D18</dd>
+              <dt>Lampu LED (1-6)</dt>
+              <dd class="pin-val" id="infoLampPin">D18, D19, D23, D32, D33, D4</dd>
             </div>
             <div class="pinout-row">
               <dt>Sensor api</dt>
@@ -498,8 +533,8 @@
 <audio id="audioWelcome" src="/welcome.mp3?v=6" preload="auto"></audio>
 <audio id="audioTour" preload="auto"></audio>
 <audio id="audioAlarm" src="/alarm.mp3" preload="auto" loop></audio>
-<script src="/qr.js?v=13" defer></script>
-<script src="/voice.js?v=13" defer></script>
-<script src="/app.js?v=13" defer></script>
+<script src="/qr.js?v=14" defer></script>
+<script src="/voice.js?v=14" defer></script>
+<script src="/app.js?v=14" defer></script>
 </body>
 </html>

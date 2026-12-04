@@ -136,13 +136,16 @@ def main():
         st, hdrs, _ = req_json(admin_opener, base, "GET", "/stand-login")
         assert st == 302 and hdrs.get("Location") == "/"
 
-        # Logged-in admin CAN toggle flame logic, control lamp & revoke guest session
+        # Logged-in admin CAN toggle flame logic, control 6 lamps individually/all & revoke guest session
         st, _, _ = req_json(admin_opener, base, "GET", "/api/flame?toggle_logic=1")
         assert st == 200
-        st, _, lamp_on = req_json(admin_opener, base, "GET", "/api/lamp?action=on")
-        assert st == 200 and lamp_on["lamp"] is True and lamp_on["lampPin"] == 18
+        st, _, l3 = req_json(admin_opener, base, "GET", "/api/lamp?id=3&action=on")
+        assert st == 200 and l3["lamps"] == [False, False, True, False, False, False] and l3["lampMask"] == 4
+        assert l3["lampPins"] == [18, 19, 23, 32, 33, 4]
+        st, _, lamp_all_on = req_json(admin_opener, base, "GET", "/api/lamp?action=on")
+        assert st == 200 and lamp_all_on["lamp"] is True and lamp_all_on["lampMask"] == 63
         st, _, lamp_off = req_json(admin_opener, base, "GET", "/api/lamp?action=off")
-        assert st == 200 and lamp_off["lamp"] is False
+        assert st == 200 and lamp_off["lamp"] is False and lamp_off["lampMask"] == 0
         st, _, rev = req_json(admin_opener, base, "POST", "/api/guest/revoke", {})
         assert st == 200 and rev["guest"]["active"] is False
 

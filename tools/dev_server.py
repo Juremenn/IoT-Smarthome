@@ -91,8 +91,8 @@ class SmartHomeState:
         # Display & Sistem
         self.oled = True
         self.oledAddress = "0x3C"
-        self.lamp = False
-        self.lampPin = 18
+        self.lamps = [False] * 6
+        self.lampPins = [18, 19, 23, 32, 33, 4]
         self.ip = "127.0.0.1:8080 (Sim)"
 
         # Security State
@@ -287,8 +287,10 @@ class SmartHomeState:
                 "dhtCalibrated": bool(abs(self.tempOffset) > 0.001 or abs(self.humOffset) > 0.001),
                 "tempOffset": round(float(self.tempOffset), 1),
                 "humOffset": round(float(self.humOffset), 1),
-                "lamp": bool(self.lamp),
-                "lampPin": int(self.lampPin),
+                "lamp": any(self.lamps),
+                "lampMask": sum((1 << i) for i, v in enumerate(self.lamps) if v),
+                "lamps": list(self.lamps),
+                "lampPins": list(self.lampPins),
                 "rawEcho": int(self.rawEcho),
                 "ip": str(self.ip),
                 "uptime": uptime_sec,
@@ -492,6 +494,7 @@ class MockServerHandler(BaseHTTPRequestHandler):
 
         elif path == "/api/lamp":
             action = query.get("action", ["toggle"])[0]
+            lamp_id_raw = query.get("id", [""])[0]
             guest_token = None
             if not is_admin:
                 guest_token = self.extract_guest_token(query)
@@ -501,12 +504,22 @@ class MockServerHandler(BaseHTTPRequestHandler):
                     return
 
             with state.lock:
-                if action == "on":
-                    state.lamp = True
-                elif action == "off":
-                    state.lamp = False
+                idx = int(lamp_id_raw) - 1 if lamp_id_raw.isdigit() else -1
+                if 0 <= idx < len(state.lamps):
+                    if action == "on":
+                        state.lamps[idx] = True
+                    elif action == "off":
+                        state.lamps[idx] = False
+                    else:
+                        state.lamps[idx] = not state.lamps[idx]
                 else:
-                    state.lamp = not state.lamp
+                    if action == "on":
+                        state.lamps = [True] * len(state.lamps)
+                    elif action == "off":
+                        state.lamps = [False] * len(state.lamps)
+                    else:
+                        next_all = not any(state.lamps)
+                        state.lamps = [next_all] * len(state.lamps)
             self.send_json(state.to_dict(guest_token=guest_token))
             return
 

@@ -26,13 +26,29 @@
     if (!clean) return null;
 
     if (/(lampu|penerangan|cahaya|teras)/.test(clean)) {
+      let lampId = null;
+      const numMatch = clean.match(/\b([1-6])\b/);
+      if (numMatch) {
+        lampId = Number(numMatch[1]);
+      } else if (/\bsatu\b/.test(clean)) lampId = 1;
+      else if (/\bdua\b/.test(clean)) lampId = 2;
+      else if (/\btiga\b/.test(clean)) lampId = 3;
+      else if (/\bempat\b/.test(clean)) lampId = 4;
+      else if (/\blima\b/.test(clean)) lampId = 5;
+      else if (/\benam\b/.test(clean)) lampId = 6;
+
+      if (/(semua|seluruh|semuanya)/.test(clean)) {
+        lampId = null;
+      }
+
+      const suffix = lampId ? `Lampu ${lampId}` : 'semua lampu';
       if (/(mati|padam|off|gelap)/.test(clean)) {
-        return { target: 'lamp', action: 'off', label: 'Matikan lampu' };
+        return { target: 'lamp', id: lampId, action: 'off', label: `Matikan ${suffix}` };
       }
       if (/(nyala|hidup|on|terang)/.test(clean)) {
-        return { target: 'lamp', action: 'on', label: 'Nyalakan lampu' };
+        return { target: 'lamp', id: lampId, action: 'on', label: `Nyalakan ${suffix}` };
       }
-      return { target: 'lamp', action: 'toggle', label: 'Ubah lampu' };
+      return { target: 'lamp', id: lampId, action: 'toggle', label: `Ubah ${suffix}` };
     }
 
     if (/(sebentar|2\s*detik|dua\s*detik|otomatis|auto|keluar\s*masuk)/.test(clean)) {

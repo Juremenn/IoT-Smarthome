@@ -37,7 +37,7 @@ void queueServerCommand(const String &body) {
 }
 
 void telemetryTaskFn(void * /*param*/) {
-  char payload[512];
+  char payload[640];
   bool lastSendOk = false;
   WiFiClient client;
   HTTPClient http;
@@ -64,7 +64,8 @@ void telemetryTaskFn(void * /*param*/) {
           "\"trigPin\":%d,\"echoPin\":%d,\"distance\":%d,\"maxDistance\":%d,"
           "\"temp\":%.1f,\"humidity\":%.1f,\"tempValid\":%s,\"dhtStatus\":\"%s\","
           "\"dhtCalibrated\":%s,\"tempOffset\":%.1f,\"humOffset\":%.1f,"
-          "\"lamp\":%s,\"lampPin\":%d,"
+          "\"lamp\":%s,\"lampMask\":%u,"
+          "\"lamps\":[%s,%s,%s,%s,%s,%s],\"lampPins\":[18,19,23,32,33,4],"
           "\"rawEcho\":%ld,\"ip\":\"%s\",\"uptime\":%lu}",
           flameDetected() ? "true" : "false", flameRaw(), flameActiveHigh() ? "true" : "false",
           doorStatusText(), triggerMode(),
@@ -72,7 +73,10 @@ void telemetryTaskFn(void * /*param*/) {
           ultrasonicTrigPin(), ultrasonicEchoPin(), ultrasonicDistance(), cfg::MAX_DISTANCE_CM,
           dhtTemperature(), dhtHumidity(), dhtIsValid() ? "true" : "false", dhtStatusMessage(),
           dhtIsCalibrated() ? "true" : "false", dhtTempOffset(), dhtHumOffset(),
-          lampIsOn() ? "true" : "false", lampPin(),
+          lampAnyOn() ? "true" : "false", static_cast<unsigned int>(lampMask()),
+          lampIsOn(0) ? "true" : "false", lampIsOn(1) ? "true" : "false",
+          lampIsOn(2) ? "true" : "false", lampIsOn(3) ? "true" : "false",
+          lampIsOn(4) ? "true" : "false", lampIsOn(5) ? "true" : "false",
           ultrasonicLastEcho(), networkIp().c_str(), millis() / 1000UL);
 
       if (http.begin(client, cfg::TELEMETRY_URL)) {
@@ -132,12 +136,21 @@ void telemetryHandle() {
     doorCloseManual();
   } else if (strcmp(cmd, "toggle_flame") == 0) {
     flameToggleLogic();
-  } else if (strcmp(cmd, "lamp_on") == 0) {
-    lampSet(true);
-  } else if (strcmp(cmd, "lamp_off") == 0) {
-    lampSet(false);
-  } else if (strcmp(cmd, "lamp_toggle") == 0) {
-    lampToggle();
+  } else if (strncmp(cmd, "lamp_", 5) == 0) {
+    const char *sub = cmd + 5;
+    if (sub[0] >= '1' && sub[0] <= '6' && sub[1] == '_') {
+      int idx = sub[0] - '1';
+      const char *act = sub + 2;
+      if (strcmp(act, "on") == 0) lampSet(idx, true);
+      else if (strcmp(act, "off") == 0) lampSet(idx, false);
+      else if (strcmp(act, "toggle") == 0) lampToggle(idx);
+    } else if (strcmp(sub, "on") == 0) {
+      lampSetAll(true);
+    } else if (strcmp(sub, "off") == 0) {
+      lampSetAll(false);
+    } else if (strcmp(sub, "toggle") == 0) {
+      lampToggleAll();
+    }
   } else if (strcmp(cmd, "mode_0") == 0) {
     setTriggerMode(MODE_MANUAL);
   } else if (strcmp(cmd, "mode_3") == 0) {
