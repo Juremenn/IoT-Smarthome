@@ -304,38 +304,117 @@ function httpPostJson($url, $payload, $headers, $timeoutSec = 12) {
     return ["body" => $resp, "status" => $httpCode, "error" => ($resp === false ? "stream_read_failed" : "")];
 }
 
+function httpGetJson($url, $headers, $timeoutSec = 8) {
+    if (function_exists("curl_init")) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => $timeoutSec,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_HTTPHEADER => $headers,
+        ]);
+        $resp = curl_exec($ch);
+        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        return ["body" => $resp, "status" => $httpCode];
+    }
+    if (!ini_get("allow_url_fopen")) {
+        return ["body" => false, "status" => 0];
+    }
+    $ctx = stream_context_create([
+        "http" => [
+            "method" => "GET",
+            "header" => implode("\r\n", $headers) . "\r\n",
+            "timeout" => $timeoutSec,
+            "ignore_errors" => true,
+        ],
+    ]);
+    $fp = @fopen($url, "rb", false, $ctx);
+    if (!$fp) {
+        return ["body" => false, "status" => 0];
+    }
+    $meta = stream_get_meta_data($fp);
+    $resp = stream_get_contents($fp);
+    fclose($fp);
+    $httpCode = 0;
+    foreach (($meta["wrapper_data"] ?? []) as $hdr) {
+        if (is_string($hdr) && preg_match('/^HTTP\/\S+\s+(\d{3})/i', $hdr, $m)) {
+            $httpCode = (int)$m[1];
+        }
+    }
+    return ["body" => $resp, "status" => $httpCode];
+}
+
+function discoverGeminiFlashModels($apiKey) {
+    $res = httpGetJson("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100", [
+        "x-goog-api-key: " . $apiKey,
+    ], 8);
+    if ($res["body"] === false || $res["status"] < 200 || $res["status"] >= 300) {
+        return [];
+    }
+    $data = json_decode((string)$res["body"], true);
+    $list = $data["models"] ?? [];
+    if (!is_array($list)) {
+        return [];
+    }
+    $found = [];
+    foreach ($list as $item) {
+        $name = (string)($item["name"] ?? "");
+        $methods = $item["supportedGenerationMethods"] ?? [];
+        if (strpos($name, "models/") === 0) {
+            $name = substr($name, 7);
+        }
+        if ($name === "" || !is_array($methods) || !in_array("generateContent", $methods, true)) {
+            continue;
+        }
+        $low = strtolower($name);
+        if (strpos($low, "gemini") === false || strpos($low, "flash") === false) {
+            continue;
+        }
+        if (preg_match('/(image|tts|audio|embedding|robotics|computer-use|live|native)/i', $low)) {
+            continue;
+        }
+        $found[] = $name;
+    }
+    rsort($found, SORT_NATURAL);
+    return array_slice($found, 0, 5);
+}
+
 function callGeminiKirana($userMessage, $telemetry) {
     $apiKey = readConfigEnv("GEMINI_API_KEY", "");
     if ($apiKey === "" || $apiKey === "your_gemini_api_key_here") {
         return ["ok" => false, "status" => 200, "error" => "ai_not_configured", "message" => "GEMINI_API_KEY belum diatur di file /var/www/html/.env."];
     }
 
-    $primaryModel = readConfigEnv("GEMINI_MODEL", "gemini-2.5-flash");
-    $models = array_values(array_unique([$primaryModel, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]));
+    $cacheFile = "/tmp/gemini_active_model.txt";
+    $cachedModel = "";
+    if (is_file($cacheFile) && (time() - @filemtime($cacheFile)) < 3600) {
+        $cachedModel = trim((string)@file_get_contents($cacheFile));
+    }
+
+    $primaryModel = readConfigEnv("GEMINI_MODEL", "gemini-3.8-flash");
+    $initialCandidates = array_values(array_unique(array_filter([
+        $cachedModel,
+        "gemini-3.8-flash",
+        $primaryModel,
+        "gemini-3.5-flash",
+        "gemini-3-flash-preview",
+        "gemini-2.5-flash",
+    ])));
     $systemPrompt = buildKiranaSystemPrompt($telemetry);
 
     $lastHttp = 0;
     $lastDetail = "";
-    foreach ($models as $model) {
-        $genConfig = [
-            "temperature" => 0.6,
-            "maxOutputTokens" => 512,
-            "responseMimeType" => "application/json",
-            "responseSchema" => [
-                "type" => "OBJECT",
-                "properties" => [
-                    "reply" => ["type" => "STRING"],
-                    "action" => [
-                        "type" => "STRING",
-                        "enum" => ["none", "open_2s", "open", "close"],
-                    ],
-                ],
-                "required" => ["reply", "action"],
-            ],
-        ];
-        if (strpos($model, "2.5") !== false) {
-            $genConfig["thinkingConfig"] = ["thinkingBudget" => 0];
+    $tried = [];
+    $queue = $initialCandidates;
+    $discovered = false;
+
+    while (!empty($queue)) {
+        $model = array_shift($queue);
+        if ($model === "" || isset($tried[$model])) {
+            continue;
         }
+        $tried[$model] = true;
 
         $payload = json_encode([
             "system_instruction" => [
@@ -347,7 +426,22 @@ function callGeminiKirana($userMessage, $telemetry) {
                     "parts" => [["text" => $userMessage]],
                 ],
             ],
-            "generationConfig" => $genConfig,
+            "generationConfig" => [
+                "temperature" => 0.6,
+                "maxOutputTokens" => 512,
+                "responseMimeType" => "application/json",
+                "responseSchema" => [
+                    "type" => "OBJECT",
+                    "properties" => [
+                        "reply" => ["type" => "STRING"],
+                        "action" => [
+                            "type" => "STRING",
+                            "enum" => ["none", "open_2s", "open", "close"],
+                        ],
+                    ],
+                    "required" => ["reply", "action"],
+                ],
+            ],
         ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 
         $url = "https://generativelanguage.googleapis.com/v1beta/models/" . rawurlencode($model) . ":generateContent";
@@ -368,6 +462,14 @@ function callGeminiKirana($userMessage, $telemetry) {
                     $lastDetail = (string)$errJson["error"]["message"];
                 }
             }
+            if (empty($queue) && !$discovered && $httpCode === 404) {
+                $discovered = true;
+                foreach (discoverGeminiFlashModels($apiKey) as $dm) {
+                    if (!isset($tried[$dm])) {
+                        $queue[] = $dm;
+                    }
+                }
+            }
             continue;
         }
         if ($httpCode < 200 || $httpCode >= 300) {
@@ -378,10 +480,7 @@ function callGeminiKirana($userMessage, $telemetry) {
             if (stripos($lastDetail, "API key") !== false) {
                 break;
             }
-            if ($httpCode === 400 && strpos($model, "2.5") !== false) {
-                continue;
-            }
-            break;
+            continue;
         }
 
         $decoded = json_decode((string)$resp, true);
@@ -409,6 +508,7 @@ function callGeminiKirana($userMessage, $telemetry) {
                 $action = "none";
             }
             if ($reply !== "") {
+                @file_put_contents($cacheFile, $model);
                 return ["ok" => true, "reply" => $reply, "action" => $action];
             }
         }

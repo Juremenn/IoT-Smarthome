@@ -142,33 +142,30 @@ def call_gemini_kirana(user_message, telemetry):
     if not api_key or api_key == "your_gemini_api_key_here":
         return {"ok": False, "status": 200, "error": "ai_not_configured", "message": "GEMINI_API_KEY belum diatur di file .env server."}
 
-    primary_model = read_config_env("GEMINI_MODEL", "gemini-2.5-flash")
+    primary_model = read_config_env("GEMINI_MODEL", "gemini-3.8-flash")
     models = []
-    for m in (primary_model, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"):
-        if m not in models:
+    for m in ("gemini-3.8-flash", primary_model, "gemini-3.5-flash", "gemini-3-flash-preview", "gemini-2.5-flash"):
+        if m and m not in models:
             models.append(m)
 
     last_http = 0
     for model in models:
-        gen_cfg = {
-            "temperature": 0.6,
-            "maxOutputTokens": 512,
-            "responseMimeType": "application/json",
-            "responseSchema": {
-                "type": "OBJECT",
-                "properties": {
-                    "reply": {"type": "STRING"},
-                    "action": {"type": "STRING", "enum": ["none", "open_2s", "open", "close"]},
-                },
-                "required": ["reply", "action"],
-            },
-        }
-        if "2.5" in model:
-            gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
         req_body = json.dumps({
             "system_instruction": {"parts": [{"text": build_kirana_system_prompt(telemetry)}]},
             "contents": [{"role": "user", "parts": [{"text": user_message}]}],
-            "generationConfig": gen_cfg,
+            "generationConfig": {
+                "temperature": 0.6,
+                "maxOutputTokens": 512,
+                "responseMimeType": "application/json",
+                "responseSchema": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "reply": {"type": "STRING"},
+                        "action": {"type": "STRING", "enum": ["none", "open_2s", "open", "close"]},
+                    },
+                    "required": ["reply", "action"],
+                },
+            },
         }).encode("utf-8")
 
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{quote(model, safe='')}:generateContent"
