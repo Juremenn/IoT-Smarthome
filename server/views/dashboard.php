@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=22">
+  <link rel="stylesheet" href="/style.css?v=23">
 </head>
 <body>
 
@@ -523,8 +523,8 @@
 <audio id="audioWelcome" src="/welcome.mp3?v=6" preload="auto"></audio>
 <audio id="audioTour" preload="auto"></audio>
 <audio id="audioAlarm" src="/alarm.mp3" preload="auto" loop></audio>
-<script src="/qr.js?v=22" defer></script>
-<script src="/voice.js?v=22" defer></script>
-<script src="/app.js?v=22" defer></script>
+<script src="/qr.js?v=23" defer></script>
+<script src="/voice.js?v=23" defer></script>
+<script src="/app.js?v=23" defer></script>
 </body>
 </html>

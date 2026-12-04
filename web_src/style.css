@@ -1157,6 +1157,15 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   color: #15803D;
 }
 
+.card-voice.is-error .voice-status-text {
+  color: #B91C1C;
+}
+
+.voice-mic-btn.is-error {
+  background-color: #B91C1C;
+  box-shadow: 0 6px 16px rgba(185, 28, 28, 0.24);
+}
+
 .voice-inline-wave {
   display: none;
   align-items: center;

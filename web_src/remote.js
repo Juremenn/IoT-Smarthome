@@ -475,13 +475,16 @@
     }
     const listening = mode === 'listening';
     const success = mode === 'success';
+    const isError = mode === 'error';
     if (remoteVoiceCard) {
       remoteVoiceCard.classList.toggle('is-listening', listening);
       remoteVoiceCard.classList.toggle('is-success', success);
+      remoteVoiceCard.classList.toggle('is-error', isError);
     }
     if (btnRemoteVoice) {
       btnRemoteVoice.classList.toggle('is-listening', listening);
       btnRemoteVoice.classList.toggle('is-success', success);
+      btnRemoteVoice.classList.toggle('is-error', isError);
       btnRemoteVoice.setAttribute('aria-pressed', listening ? 'true' : 'false');
     }
     if (remoteVoiceStatus && typeof statusMsg === 'string') {
@@ -494,7 +497,7 @@
       remoteVoiceResetTimer = setTimeout(() => {
         setRemoteVoiceState('idle', REMOTE_VOICE_IDLE, '');
       }, 2000);
-    } else if (mode === 'error') {
+    } else if (isError) {
       remoteVoiceResetTimer = setTimeout(() => {
         setRemoteVoiceState('idle', REMOTE_VOICE_IDLE, '');
       }, 3000);
@@ -509,6 +512,7 @@
     const parsed = window.JogloVoice ? window.JogloVoice.parseCommand(clean) : null;
     if (!parsed || parsed.target !== 'door') {
       setRemoteVoiceState('error', "Perintah tidak dikenali, coba 'Buka pintu'", quoted);
+      showRemoteVoiceToast('Ucapkan "Buka pintu", "Tutup pintu", atau "Buka sebentar"');
       showFeedback('Ucapkan "Buka pintu", "Tutup pintu", atau "Buka sebentar".', 'warn');
       return;
     }
@@ -517,57 +521,70 @@
     if (ok) {
       setRemoteVoiceState('success', parsed.doneLabel || parsed.label, quoted);
     } else {
-      setRemoteVoiceState('idle', REMOTE_VOICE_IDLE, '');
+      setRemoteVoiceState('error', 'Perintah belum terkirim, coba lagi', quoted);
     }
+  }
+
+  function ensureRemoteVoiceController() {
+    if (voiceCtrl) return voiceCtrl;
+    if (!window.isSecureContext || !window.JogloVoice || !window.JogloVoice.isSupported()) {
+      return null;
+    }
+    voiceCtrl = window.JogloVoice.createController({
+      onStarting: () => {
+        setRemoteVoiceState('listening', 'Menyiapkan mikrofon...', '');
+      },
+      onStart: () => {
+        setRemoteVoiceState('listening', 'Mendengarkan...', '');
+      },
+      onTranscript: text => {
+        if (remoteVoiceTranscript) {
+          remoteVoiceTranscript.textContent = `"${text}"`;
+        }
+      },
+      onCommand: (_parsed, rawText) => {
+        handleRemoteVoicePhrase(rawText);
+      },
+      onError: msg => {
+        showRemoteVoiceToast(msg);
+        setRemoteVoiceState('error', msg, '');
+      },
+      onEnd: (hadResult, hadError) => {
+        if (!hadResult && !hadError) {
+          setRemoteVoiceState('idle', REMOTE_VOICE_IDLE, '');
+        } else if (remoteVoiceCard && remoteVoiceCard.classList.contains('is-listening')) {
+          remoteVoiceCard.classList.remove('is-listening');
+          if (btnRemoteVoice) {
+            btnRemoteVoice.classList.remove('is-listening');
+            btnRemoteVoice.setAttribute('aria-pressed', 'false');
+          }
+        }
+      },
+    });
+    return voiceCtrl;
   }
 
   if (remoteVoiceCard) {
     remoteVoiceCard.hidden = false;
-    const secureOk = Boolean(window.isSecureContext);
-    const speechSupported = Boolean(window.JogloVoice && window.JogloVoice.isSupported());
-
-    if (secureOk && speechSupported) {
-      voiceCtrl = window.JogloVoice.createController({
-        onStart: () => {
-          setRemoteVoiceState('listening', 'Mendengarkan...', '');
-        },
-        onTranscript: text => {
-          if (remoteVoiceTranscript) {
-            remoteVoiceTranscript.textContent = `"${text}"`;
-          }
-        },
-        onCommand: (_parsed, rawText) => {
-          handleRemoteVoicePhrase(rawText);
-        },
-        onError: msg => {
-          setRemoteVoiceState('error', msg, '');
-        },
-        onEnd: hadResult => {
-          if (!hadResult) {
-            setRemoteVoiceState('idle', REMOTE_VOICE_IDLE, '');
-          } else if (remoteVoiceCard && remoteVoiceCard.classList.contains('is-listening')) {
-            remoteVoiceCard.classList.remove('is-listening');
-            if (btnRemoteVoice) {
-              btnRemoteVoice.classList.remove('is-listening');
-              btnRemoteVoice.setAttribute('aria-pressed', 'false');
-            }
-          }
-        },
-      });
-    }
+    ensureRemoteVoiceController();
 
     if (btnRemoteVoice) {
       btnRemoteVoice.addEventListener('click', () => {
         if (isExpired) return;
         if (!window.isSecureContext) {
-          showRemoteVoiceToast('Mikrofon membutuhkan koneksi HTTPS');
+          const msg = 'Mikrofon membutuhkan koneksi HTTPS';
+          showRemoteVoiceToast(msg);
+          setRemoteVoiceState('error', msg, '');
           return;
         }
         if (!window.JogloVoice || !window.JogloVoice.isSupported()) {
-          showRemoteVoiceToast('Browser ini belum mendukung mikrofon suara');
+          const msg = 'Browser ini belum mendukung mikrofon suara';
+          showRemoteVoiceToast(msg);
+          setRemoteVoiceState('error', msg, '');
           return;
         }
-        if (voiceCtrl) voiceCtrl.start();
+        const ctrl = ensureRemoteVoiceController();
+        if (ctrl) ctrl.start();
       });
     }
   }

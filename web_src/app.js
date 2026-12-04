@@ -1906,13 +1906,16 @@
     }
     const listening = mode === 'listening';
     const success = mode === 'success';
+    const isError = mode === 'error';
     if (cardVoice) {
       cardVoice.classList.toggle('is-listening', listening);
       cardVoice.classList.toggle('is-success', success);
+      cardVoice.classList.toggle('is-error', isError);
     }
     if (btnVoiceMic) {
       btnVoiceMic.classList.toggle('is-listening', listening);
       btnVoiceMic.classList.toggle('is-success', success);
+      btnVoiceMic.classList.toggle('is-error', isError);
       btnVoiceMic.setAttribute('aria-pressed', listening ? 'true' : 'false');
     }
     if (voiceStatusText && typeof statusMsg === 'string') {
@@ -1925,7 +1928,7 @@
       voiceResetTimer = setTimeout(() => {
         setVoiceState('idle', VOICE_IDLE_LABEL, '');
       }, 2000);
-    } else if (mode === 'error') {
+    } else if (isError) {
       voiceResetTimer = setTimeout(() => {
         setVoiceState('idle', VOICE_IDLE_LABEL, '');
       }, 3000);
@@ -1967,6 +1970,9 @@
 
     if (secureOk && voiceSupported) {
       voiceCtrl = window.JogloVoice.createController({
+        onStarting: () => {
+          setVoiceState('listening', 'Menyiapkan mikrofon...', '');
+        },
         onStart: () => {
           setVoiceState('listening', 'Mendengarkan...', '');
         },
@@ -1979,10 +1985,11 @@
           handleVoicePhrase(rawText);
         },
         onError: msg => {
+          showVoiceToast(msg);
           setVoiceState('error', msg, '');
         },
-        onEnd: hadResult => {
-          if (!hadResult) {
+        onEnd: (hadResult, hadError) => {
+          if (!hadResult && !hadError) {
             setVoiceState('idle', VOICE_IDLE_LABEL, '');
           } else if (cardVoice && cardVoice.classList.contains('is-listening')) {
             cardVoice.classList.remove('is-listening');
@@ -1996,11 +2003,15 @@
     btnVoiceMic.addEventListener('click', () => {
       hapticTap();
       if (!window.isSecureContext) {
-        showVoiceToast('Mikrofon membutuhkan koneksi HTTPS');
+        const msg = 'Mikrofon membutuhkan koneksi HTTPS';
+        showVoiceToast(msg);
+        setVoiceState('error', msg, '');
         return;
       }
       if (!window.JogloVoice || !window.JogloVoice.isSupported()) {
-        showVoiceToast('Browser ini belum mendukung mikrofon suara');
+        const msg = 'Browser ini belum mendukung mikrofon suara';
+        showVoiceToast(msg);
+        setVoiceState('error', msg, '');
         return;
       }
       if (voiceCtrl) voiceCtrl.start();

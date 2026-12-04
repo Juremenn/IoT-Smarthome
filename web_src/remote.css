@@ -828,6 +828,15 @@ button:disabled {
   color: #15803D;
 }
 
+.voice-remote-card.is-error .remote-voice-status {
+  color: #B91C1C;
+}
+
+.remote-mic-btn.is-error {
+  background-color: #B91C1C;
+  box-shadow: 0 6px 16px rgba(185, 28, 28, 0.24);
+}
+
 .voice-inline-wave {
   display: none;
   align-items: center;

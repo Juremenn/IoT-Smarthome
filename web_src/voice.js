@@ -59,15 +59,32 @@
     const cb = callbacks || {};
     const Ctor = getRecognitionCtor();
     let recognition = null;
+    let starting = false;
     let listening = false;
     let gotResult = false;
+    let hadError = false;
+    let latestTranscript = '';
+    let startWatchdog = null;
+
+    function clearWatchdog() {
+      if (startWatchdog) {
+        clearTimeout(startWatchdog);
+        startWatchdog = null;
+      }
+    }
 
     function stop() {
-      if (recognition && listening) {
+      clearWatchdog();
+      if (recognition && (listening || starting)) {
         try {
           recognition.stop();
         } catch (_e) {
-          // Ignore stop errors if already ended
+          try {
+            recognition.abort();
+          } catch (_abortErr) {}
+          starting = false;
+          listening = false;
+          recognition = null;
         }
       }
     }
@@ -80,39 +97,51 @@
         return false;
       }
 
-      if (listening) {
+      if (starting || listening) {
         stop();
         return false;
       }
 
-      recognition = new Ctor();
-      recognition.lang = 'id-ID';
-      recognition.interimResults = true;
-      recognition.maxAlternatives = 1;
-      recognition.continuous = false;
-      gotResult = false;
+      const inst = new Ctor();
+      recognition = inst;
+      inst.lang = 'id-ID';
+      inst.interimResults = true;
+      inst.maxAlternatives = 1;
+      inst.continuous = false;
 
-      recognition.onstart = () => {
+      starting = true;
+      listening = false;
+      gotResult = false;
+      hadError = false;
+      latestTranscript = '';
+
+      inst.onstart = () => {
+        if (recognition !== inst) return;
+        clearWatchdog();
+        starting = false;
         listening = true;
         if (typeof cb.onStart === 'function') cb.onStart();
       };
 
-      recognition.onresult = event => {
-        if (!event || !event.results) return;
-        let transcript = '';
+      inst.onresult = event => {
+        if (recognition !== inst || !event || !event.results) return;
+        let fullTranscript = '';
         let isFinal = false;
-        for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        for (let i = 0; i < event.results.length; i += 1) {
           const item = event.results[i];
-          if (item && item[0]) {
-            transcript += item[0].transcript;
+          if (item && item[0] && typeof item[0].transcript === 'string') {
+            fullTranscript += (fullTranscript ? ' ' : '') + item[0].transcript;
             if (item.isFinal) isFinal = true;
           }
         }
-        const trimmed = transcript.trim();
-        if (trimmed && typeof cb.onTranscript === 'function') {
+        const trimmed = fullTranscript.replace(/\s+/g, ' ').trim();
+        if (!trimmed) return;
+        latestTranscript = trimmed;
+
+        if (typeof cb.onTranscript === 'function') {
           cb.onTranscript(trimmed, isFinal);
         }
-        if (isFinal) {
+        if (isFinal && !gotResult) {
           gotResult = true;
           const parsed = parseCommand(trimmed);
           if (typeof cb.onCommand === 'function') {
@@ -121,7 +150,9 @@
         }
       };
 
-      recognition.onerror = event => {
+      inst.onerror = event => {
+        if (recognition !== inst) return;
+        clearWatchdog();
         const code = event && event.error ? event.error : 'unknown';
         let msg = 'Gagal menangkap suara, coba lagi.';
         if (code === 'not-allowed' || code === 'service-not-allowed') {
@@ -130,22 +161,67 @@
           msg = 'Suara tidak terdengar, coba ucapkan lagi.';
         } else if (code === 'audio-capture') {
           msg = 'Mikrofon tidak terdeteksi di perangkat ini.';
+        } else if (code === 'network') {
+          msg = 'Layanan suara butuh koneksi internet aktif.';
+        } else if (code === 'language-not-supported') {
+          msg = 'Bahasa Indonesia belum didukung di browser ini.';
+        } else if (code === 'aborted') {
+          starting = false;
+          listening = false;
+          return;
         }
+        hadError = true;
+        starting = false;
         listening = false;
         if (typeof cb.onError === 'function') cb.onError(msg, code);
       };
 
-      recognition.onend = () => {
-        const hadResult = gotResult;
+      inst.onend = () => {
+        if (recognition !== inst) return;
+        clearWatchdog();
+        // Flush interim transcript on mobile Chrome/Safari when onend fires without isFinal
+        if (!gotResult && !hadError && latestTranscript) {
+          gotResult = true;
+          const fallbackText = latestTranscript;
+          const parsed = parseCommand(fallbackText);
+          if (typeof cb.onCommand === 'function') {
+            cb.onCommand(parsed, fallbackText);
+          }
+        }
+        const finalHadResult = gotResult;
+        const finalHadError = hadError;
+        starting = false;
         listening = false;
         recognition = null;
-        if (typeof cb.onEnd === 'function') cb.onEnd(hadResult);
+        if (typeof cb.onEnd === 'function') cb.onEnd(finalHadResult, finalHadError);
       };
 
+      if (typeof cb.onStarting === 'function') {
+        cb.onStarting();
+      }
+
+      startWatchdog = setTimeout(() => {
+        if (recognition === inst && starting && !listening) {
+          hadError = true;
+          starting = false;
+          listening = false;
+          try {
+            inst.abort();
+          } catch (_e) {}
+          recognition = null;
+          if (typeof cb.onError === 'function') {
+            cb.onError('Mikrofon tidak merespons, coba ketuk lagi.', 'timeout');
+          }
+        }
+      }, 6000);
+
       try {
-        recognition.start();
+        inst.start();
         return true;
       } catch (_err) {
+        clearWatchdog();
+        hadError = true;
+        starting = false;
         listening = false;
         recognition = null;
         if (typeof cb.onError === 'function') {
@@ -158,7 +234,7 @@
     return {
       start,
       stop,
-      isListening: () => listening,
+      isListening: () => listening || starting,
     };
   }
 
