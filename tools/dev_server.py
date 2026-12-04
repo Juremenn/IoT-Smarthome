@@ -140,11 +140,11 @@ def call_gemini_kirana(user_message, telemetry):
 
     api_key = read_config_env("GEMINI_API_KEY", "")
     if not api_key or api_key == "your_gemini_api_key_here":
-        return {"ok": False, "status": 503, "error": "ai_not_configured", "message": "GEMINI_API_KEY belum diatur di file .env server."}
+        return {"ok": False, "status": 200, "error": "ai_not_configured", "message": "GEMINI_API_KEY belum diatur di file .env server."}
 
     primary_model = read_config_env("GEMINI_MODEL", "gemini-2.5-flash")
     models = []
-    for m in (primary_model, "gemini-2.5-flash", "gemini-2.0-flash"):
+    for m in (primary_model, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"):
         if m not in models:
             models.append(m)
 
@@ -225,9 +225,9 @@ def call_gemini_kirana(user_message, telemetry):
 
     return {
         "ok": False,
-        "status": 502,
+        "status": 200,
         "error": "gemini_failed",
-        "message": f"Kirana Dewi sedang kesulitan terhubung ke layanan AI (HTTP {last_http}).",
+        "message": f"Kirana Dewi gagal menghubungi Gemini (HTTP {last_http}).",
     }
 
 

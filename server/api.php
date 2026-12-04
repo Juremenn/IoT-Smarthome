@@ -29,7 +29,8 @@ function sendJson($statusCode, $payload) {
     header("Cache-Control: no-store, no-cache, must-revalidate");
     sendCorsHeaders();
     http_response_code($statusCode);
-    echo json_encode($payload);
+    $encoded = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    echo ($encoded !== false) ? $encoded : '{"ok":false,"error":"encode_error","message":"Gagal memformat respons JSON."}';
     exit;
 }
 
@@ -306,11 +307,11 @@ function httpPostJson($url, $payload, $headers, $timeoutSec = 12) {
 function callGeminiKirana($userMessage, $telemetry) {
     $apiKey = readConfigEnv("GEMINI_API_KEY", "");
     if ($apiKey === "" || $apiKey === "your_gemini_api_key_here") {
-        return ["ok" => false, "status" => 503, "error" => "ai_not_configured", "message" => "GEMINI_API_KEY belum diatur di file .env server."];
+        return ["ok" => false, "status" => 200, "error" => "ai_not_configured", "message" => "GEMINI_API_KEY belum diatur di file /var/www/html/.env."];
     }
 
     $primaryModel = readConfigEnv("GEMINI_MODEL", "gemini-2.5-flash");
-    $models = array_values(array_unique([$primaryModel, "gemini-2.5-flash", "gemini-2.0-flash"]));
+    $models = array_values(array_unique([$primaryModel, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]));
     $systemPrompt = buildKiranaSystemPrompt($telemetry);
 
     $lastHttp = 0;
@@ -347,26 +348,35 @@ function callGeminiKirana($userMessage, $telemetry) {
                 ],
             ],
             "generationConfig" => $genConfig,
-        ]);
+        ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 
         $url = "https://generativelanguage.googleapis.com/v1beta/models/" . rawurlencode($model) . ":generateContent";
         $res = httpPostJson($url, $payload, [
             "Content-Type: application/json",
             "x-goog-api-key: " . $apiKey,
-        ], 12);
+        ], 10);
 
         $resp = $res["body"];
         $httpCode = (int)$res["status"];
         $lastHttp = $httpCode;
         $lastDetail = (string)($res["error"] ?? "");
 
-        if ($resp === false || $httpCode === 404) {
+        if ($resp === false || $httpCode === 404 || $httpCode === 429 || $httpCode === 503) {
+            if (is_string($resp) && $resp !== "") {
+                $errJson = json_decode($resp, true);
+                if (is_array($errJson) && !empty($errJson["error"]["message"])) {
+                    $lastDetail = (string)$errJson["error"]["message"];
+                }
+            }
             continue;
         }
         if ($httpCode < 200 || $httpCode >= 300) {
             $errJson = json_decode((string)$resp, true);
             if (is_array($errJson) && !empty($errJson["error"]["message"])) {
                 $lastDetail = (string)$errJson["error"]["message"];
+            }
+            if (stripos($lastDetail, "API key") !== false) {
+                break;
             }
             if ($httpCode === 400 && strpos($model, "2.5") !== false) {
                 continue;
@@ -404,12 +414,22 @@ function callGeminiKirana($userMessage, $telemetry) {
         }
     }
 
-    $hint = $lastHttp > 0 ? "HTTP {$lastHttp}" : ($lastDetail !== "" ? $lastDetail : "koneksi gagal");
+    $shortDetail = trim(preg_replace('/\s+/', ' ', substr($lastDetail, 0, 120)));
+    if (stripos($shortDetail, "API key") !== false) {
+        $msg = "API Key Gemini di /var/www/html/.env tidak valid.";
+    } elseif ($lastHttp === 429) {
+        $msg = "Kuota Gemini API sedang penuh (HTTP 429), coba beberapa saat lagi.";
+    } elseif ($shortDetail !== "") {
+        $msg = "Gemini error (HTTP {$lastHttp}): {$shortDetail}";
+    } else {
+        $msg = "Kirana Dewi gagal menghubungi Gemini (HTTP {$lastHttp}).";
+    }
     return [
         "ok" => false,
-        "status" => 502,
+        "status" => 200,
         "error" => "gemini_failed",
-        "message" => "Kirana Dewi gagal menghubungi AI ({$hint}).",
+        "upstreamStatus" => $lastHttp,
+        "message" => $msg,
     ];
 }
 
@@ -455,12 +475,13 @@ function synthesizeEdgeTtsDataUri($text) {
         stream_set_blocking($pipes[2], false);
 
         $stdout = "";
-        $deadline = microtime(true) + 9.0;
+        $deadline = microtime(true) + 7.0;
         while (microtime(true) < $deadline) {
             $chunk = fread($pipes[1], 16384);
             if ($chunk !== false && $chunk !== "") {
                 $stdout .= $chunk;
             }
+            @fread($pipes[2], 8192);
             $status = proc_get_status($proc);
             if (!$status["running"]) {
                 $rest = stream_get_contents($pipes[1]);
@@ -711,9 +732,10 @@ if ($method === "POST" && strpos($uri, "/api/ai/chat") !== false) {
         $telemetryNow = readTelemetry($tFile);
         $ai = callGeminiKirana($userMsg, $telemetryNow);
         if (empty($ai["ok"])) {
-            sendJson(intval($ai["status"] ?? 502), [
+            sendJson(200, [
                 "ok" => false,
                 "error" => (string)($ai["error"] ?? "ai_error"),
+                "upstreamStatus" => intval($ai["upstreamStatus"] ?? 0),
                 "message" => (string)($ai["message"] ?? "Gagal menghubungi Kirana Dewi."),
             ]);
         }
@@ -789,7 +811,7 @@ if ($method === "POST" && strpos($uri, "/api/ai/chat") !== false) {
             "status" => $latestStatus,
         ]);
     } catch (\Throwable $e) {
-        sendJson(500, [
+        sendJson(200, [
             "ok" => false,
             "error" => "server_exception",
             "message" => "Server AI mengalami gangguan: " . $e->getMessage(),
