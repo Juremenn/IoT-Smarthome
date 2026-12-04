@@ -20,8 +20,8 @@
   let expectedDoorMode = null;
   let lampHoldUntil = 0;
   let expectedLampMask = null;
-  let currentLamps = [false, false, false, false, false, false];
-  const LAMP_PINS = [18, 19, 23, 32, 33, 4];
+  let currentLamps = [false, false, false, false];
+  const LAMP_LABELS = ['D18', 'D19', 'TX2/D17', 'RX2/D16'];
   let isAudioUnlocked = false;
   let prevFlameState = false;
 
@@ -259,23 +259,23 @@
 
   function lampsToMask(arr) {
     let m = 0;
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 4; i += 1) {
       if (arr[i]) m |= (1 << i);
     }
     return m;
   }
 
   function applyLampsVisual(lampsArr) {
-    const arr = Array.isArray(lampsArr) && lampsArr.length === 6
-      ? lampsArr.map(Boolean)
-      : [false, false, false, false, false, false];
+    const arr = Array.isArray(lampsArr) && lampsArr.length >= 4
+      ? lampsArr.slice(0, 4).map(Boolean)
+      : [false, false, false, false];
     currentLamps = arr;
     const onCount = arr.filter(Boolean).length;
     const anyOn = onCount > 0;
 
     const countEl = $('lampCountText');
     if (countEl) {
-      countEl.textContent = `${onCount}/6 menyala`;
+      countEl.textContent = `${onCount}/4 menyala`;
       countEl.classList.toggle('has-active', anyOn);
     }
     const allBtn = $('btnLampAll');
@@ -286,7 +286,7 @@
     }
     document.querySelectorAll('.lamp-tile[data-lamp-id]').forEach(tile => {
       const idx = Number(tile.getAttribute('data-lamp-id')) - 1;
-      if (idx >= 0 && idx < 6) {
+      if (idx >= 0 && idx < 4) {
         const isOn = Boolean(arr[idx]);
         tile.classList.toggle('is-on', isOn);
         tile.setAttribute('aria-pressed', isOn ? 'true' : 'false');
@@ -305,7 +305,7 @@
       applyDoorVisual(d.door, isEvacuation);
     }
 
-    if (Array.isArray(d.lamps) && d.lamps.length === 6) {
+    if (Array.isArray(d.lamps) && d.lamps.length >= 4) {
       const serverMask = lampsToMask(d.lamps);
       if (expectedLampMask === null || serverMask === expectedLampMask || now >= lampHoldUntil) {
         expectedLampMask = null;
@@ -313,7 +313,7 @@
         applyLampsVisual(d.lamps);
       }
     } else if (typeof d.lamp === 'boolean') {
-      const fallbackArr = [d.lamp, d.lamp, d.lamp, d.lamp, d.lamp, d.lamp];
+      const fallbackArr = [d.lamp, d.lamp, d.lamp, d.lamp];
       const serverMask = lampsToMask(fallbackArr);
       if (expectedLampMask === null || serverMask === expectedLampMask || now >= lampHoldUntil) {
         expectedLampMask = null;
@@ -323,7 +323,7 @@
     }
     const infoLampPin = $('infoLampPin');
     if (infoLampPin && Array.isArray(d.lampPins) && d.lampPins.length) {
-      infoLampPin.textContent = d.lampPins.map(p => `D${p}`).join(', ');
+      infoLampPin.textContent = d.lampPins.map(p => (p === 17 ? 'TX2 (D17)' : (p === 16 ? 'RX2 (D16)' : `D${p}`))).join(', ');
     }
 
     const cardFlame = $('cardFlame');
@@ -501,11 +501,11 @@
     let url = '';
     let msg = '';
 
-    if (id >= 1 && id <= 6) {
+    if (id >= 1 && id <= 4) {
       const idx = id - 1;
       const nextOn = action === 'on' ? true : (action === 'off' ? false : !nextArr[idx]);
       nextArr[idx] = nextOn;
-      const pinLabel = `D${LAMP_PINS[idx]}`;
+      const pinLabel = LAMP_LABELS[idx];
       url = `/api/lamp?id=${id}&action=${nextOn ? 'on' : 'off'}`;
       msg = nextOn
         ? `${fromVoice ? 'Siap! ' : ''}Lampu ${id} (${pinLabel}) dinyalakan.`
@@ -513,11 +513,11 @@
     } else {
       const anyOn = nextArr.some(Boolean);
       const nextAll = action === 'on' ? true : (action === 'off' ? false : !anyOn);
-      for (let i = 0; i < 6; i += 1) nextArr[i] = nextAll;
+      for (let i = 0; i < 4; i += 1) nextArr[i] = nextAll;
       url = `/api/lamp?action=${nextAll ? 'on' : 'off'}`;
       msg = nextAll
-        ? `${fromVoice ? 'Siap! ' : ''}Semua lampu (1-6) dinyalakan.`
-        : `${fromVoice ? 'Siap! ' : ''}Semua lampu (1-6) dimatikan.`;
+        ? `${fromVoice ? 'Siap! ' : ''}Semua lampu (1-4) dinyalakan.`
+        : `${fromVoice ? 'Siap! ' : ''}Semua lampu (1-4) dimatikan.`;
     }
 
     hapticTap();

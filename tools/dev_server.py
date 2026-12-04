@@ -91,8 +91,8 @@ class SmartHomeState:
         # Display & Sistem
         self.oled = True
         self.oledAddress = "0x3C"
-        self.lamps = [False] * 6
-        self.lampPins = [18, 19, 23, 32, 33, 4]
+        self.lamps = [False] * 4
+        self.lampPins = [18, 19, 17, 16]
         self.ip = "127.0.0.1:8080 (Sim)"
 
         # Security State

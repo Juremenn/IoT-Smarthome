@@ -429,7 +429,7 @@ if (strpos($uri, "/api/door") !== false && isset($_GET["action"])) {
         requireGuestWithCooldown($gFile, $guestToken, false, false);
     }
     if (in_array($act, ["on", "off", "toggle"], true)) {
-        if ($lampId >= 1 && $lampId <= 6) {
+        if ($lampId >= 1 && $lampId <= 4) {
             file_put_contents($cFile, "lamp_{$lampId}_{$act}");
         } else {
             file_put_contents($cFile, "lamp_" . $act);
