@@ -1052,11 +1052,6 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   animation: voiceGlowOuter 1.7s ease-in-out 0.28s infinite;
 }
 
-.voice-mic-btn.is-thinking {
-  background-color: #B45309;
-  box-shadow: 0 6px 18px rgba(180, 83, 9, 0.30);
-}
-
 .voice-mic-btn.is-success {
   background-color: #15803D;
   box-shadow: 0 6px 16px rgba(21, 128, 61, 0.28);
@@ -1064,57 +1059,24 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 }
 
 .voice-mic-icon,
-.voice-check-icon,
-.voice-think-dots {
+.voice-check-icon {
   position: absolute;
+  width: 24px;
+  height: 24px;
   transition: opacity 0.18s ease, transform 0.22s var(--spring);
 }
 
-.voice-mic-icon,
-.voice-check-icon {
-  width: 24px;
-  height: 24px;
-}
-
-.voice-think-dots {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  opacity: 0;
-  transform: scale(0.7);
-}
-
-.voice-think-dots span {
-  width: 5px;
-  height: 5px;
-  border-radius: 999px;
-  background-color: #FFFFFF;
-}
-
-.voice-mic-btn.is-thinking .voice-mic-icon,
-.voice-mic-btn.is-success .voice-mic-icon {
-  opacity: 0;
-  transform: scale(0.6);
-}
-
-.voice-mic-btn.is-thinking .voice-think-dots {
+.voice-mic-icon {
   opacity: 1;
   transform: scale(1);
 }
 
-.voice-mic-btn.is-thinking .voice-think-dots span {
-  animation: thinkBounce 0.9s ease-in-out infinite;
-}
-
-.voice-mic-btn.is-thinking .voice-think-dots span:nth-child(2) {
-  animation-delay: 0.15s;
-}
-
-.voice-mic-btn.is-thinking .voice-think-dots span:nth-child(3) {
-  animation-delay: 0.30s;
-}
-
 .voice-check-icon {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.voice-mic-btn.is-success .voice-mic-icon {
   opacity: 0;
   transform: scale(0.6);
 }
@@ -1122,17 +1084,6 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 .voice-mic-btn.is-success .voice-check-icon {
   opacity: 1;
   transform: scale(1);
-}
-
-@keyframes thinkBounce {
-  0%, 80%, 100% {
-    opacity: 0.45;
-    transform: translate3d(0, 0, 0) scale(0.85);
-  }
-  40% {
-    opacity: 1;
-    transform: translate3d(0, -3px, 0) scale(1.1);
-  }
 }
 
 @keyframes voiceGlowInner {
@@ -1206,15 +1157,6 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   color: #15803D;
 }
 
-.card-voice.is-error .voice-status-text {
-  color: #B91C1C;
-}
-
-.voice-mic-btn.is-error {
-  background-color: #B91C1C;
-  box-shadow: 0 6px 16px rgba(185, 28, 28, 0.24);
-}
-
 .voice-inline-wave {
   display: none;
   align-items: center;
@@ -1248,35 +1190,6 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
 
 .voice-inline-wave span:nth-child(4) {
   animation-delay: 0.36s;
-}
-
-.voice-thinking-dots {
-  display: none;
-  align-items: center;
-  gap: 3px;
-  color: #B45309;
-  flex-shrink: 0;
-}
-
-.card-voice.is-thinking .voice-thinking-dots {
-  display: inline-flex;
-}
-
-.voice-thinking-dots span {
-  display: block;
-  width: 4px;
-  height: 4px;
-  border-radius: 999px;
-  background-color: currentColor;
-  animation: thinkBounce 0.9s ease-in-out infinite;
-}
-
-.voice-thinking-dots span:nth-child(2) {
-  animation-delay: 0.15s;
-}
-
-.voice-thinking-dots span:nth-child(3) {
-  animation-delay: 0.30s;
 }
 
 .voice-transcript {
@@ -2301,54 +2214,10 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   gap: 1px;
 }
 
-.reaction-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .reaction-name {
   font-size: 0.72rem;
   font-weight: 700;
   color: var(--accent);
-}
-
-.reaction-voice-wave {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 12px;
-  color: var(--accent);
-  opacity: 0;
-  transform: scale(0.8);
-  transition: opacity 0.18s ease, transform 0.2s var(--spring);
-}
-
-.guide-reaction.is-speaking .reaction-voice-wave {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.reaction-voice-wave span {
-  display: block;
-  width: 2px;
-  height: 10px;
-  border-radius: 999px;
-  background-color: currentColor;
-}
-
-.guide-reaction.is-speaking .reaction-voice-wave span {
-  animation: eqPulse 0.68s ease-in-out infinite;
-}
-
-.reaction-voice-wave span:nth-child(2) {
-  height: 12px;
-  animation-delay: 0.14s;
-}
-
-.reaction-voice-wave span:nth-child(3) {
-  height: 8px;
-  animation-delay: 0.28s;
 }
 
 .reaction-text {

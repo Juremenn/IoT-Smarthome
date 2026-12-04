@@ -41,10 +41,6 @@
   const remoteVoiceStatus = $('remoteVoiceStatus');
   const remoteVoiceTranscript = $('remoteVoiceTranscript');
   const remoteVoiceToast = $('remoteVoiceToast');
-  const remoteGuideReaction = $('remoteGuideReaction');
-  const remoteReactionText = $('remoteReactionText');
-  const btnRemoteReactionClose = $('btnRemoteReactionClose');
-  const audioRemoteKirana = $('audioRemoteKirana');
 
   const expiredTitleEl = $('expiredTitle');
   const expiredMessageEl = $('expiredMessage');
@@ -159,7 +155,6 @@
     if (isExpired) return;
     isExpired = true;
     stopSessionTimers();
-    hideRemoteKiranaReply();
     setControlsDisabled(true, true);
     sessionStorage.removeItem(STORAGE_TOKEN_KEY);
     guestToken = '';
@@ -365,9 +360,7 @@
   }
 
   function enterControlStage(name, remainingSec) {
-    abortGuestPoll();
     isExpired = false;
-    guestPollErrors = 0;
     guestName = name;
     expiresAtMs = Date.now() + Math.max(1, Number(remainingSec) || 300) * 1000;
     if (remoteGuestName) remoteGuestName.textContent = name;
@@ -455,185 +448,24 @@
   }
 
   const REMOTE_VOICE_IDLE = 'Ketuk & ucapkan perintah';
-  const REMOTE_VOICE_ERROR_RESET_MS = 3000;
-  const REMOTE_TOAST_DURATION_MS = 3000;
   let remoteVoiceResetTimer = null;
   let remoteVoiceToastTimer = null;
   let remoteVoiceToastHideTimer = null;
-  let remoteReactionTimer = null;
-  let remoteSpeechSafetyTimer = null;
-  let isRemoteVoiceThinking = false;
 
-  function setRemoteVoiceLocked(locked) {
-    const dis = Boolean(locked);
-    if (btnRemoteVoice) btnRemoteVoice.disabled = dis;
-    document.querySelectorAll('.voice-chip[data-voice-phrase]').forEach(chip => {
-      chip.disabled = dis;
-    });
-  }
-
-  function stopRemoteKiranaAudio() {
-    if (remoteSpeechSafetyTimer) {
-      clearTimeout(remoteSpeechSafetyTimer);
-      remoteSpeechSafetyTimer = null;
-    }
-    if (typeof window !== 'undefined' && window.speechSynthesis) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch (_e) {}
-    }
-    if (audioRemoteKirana) {
-      audioRemoteKirana.pause();
-      audioRemoteKirana.currentTime = 0;
-    }
-    if (remoteGuideReaction) {
-      remoteGuideReaction.classList.remove('is-speaking');
-    }
-  }
-
-  function hideRemoteKiranaReply() {
-    if (remoteReactionTimer) {
-      clearTimeout(remoteReactionTimer);
-      remoteReactionTimer = null;
-    }
-    stopRemoteKiranaAudio();
-    if (remoteGuideReaction) {
-      remoteGuideReaction.hidden = true;
-    }
-  }
-
-  function scheduleRemoteReactionHide(delayMs) {
-    if (remoteReactionTimer) clearTimeout(remoteReactionTimer);
-    remoteReactionTimer = setTimeout(() => {
-      remoteReactionTimer = null;
-      hideRemoteKiranaReply();
-    }, delayMs || 4500);
-  }
-
-  function speakRemoteBrowserFallback(text) {
-    if (typeof window === 'undefined' || !window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== 'function') {
-      return false;
-    }
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new window.SpeechSynthesisUtterance(text);
-      utter.lang = 'id-ID';
-      utter.rate = 1.03;
-      utter.pitch = 1.05;
-      const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-      const idVoice = voices.find(v => v && /^id[-_]|^in[-_]/i.test(v.lang || ''));
-      if (idVoice) utter.voice = idVoice;
-
-      const finish = () => {
-        if (remoteSpeechSafetyTimer) {
-          clearTimeout(remoteSpeechSafetyTimer);
-          remoteSpeechSafetyTimer = null;
-        }
-        if (remoteGuideReaction) remoteGuideReaction.classList.remove('is-speaking');
-        if (remoteGuideReaction && !remoteGuideReaction.hidden) {
-          scheduleRemoteReactionHide(2400);
-        }
-      };
-
-      utter.onstart = () => {
-        if (remoteGuideReaction) remoteGuideReaction.classList.add('is-speaking');
-      };
-      utter.onend = finish;
-      utter.onerror = finish;
-
-      const safetyMs = Math.min(9000, Math.max(4500, text.length * 75));
-      remoteSpeechSafetyTimer = setTimeout(finish, safetyMs);
-      window.speechSynthesis.speak(utter);
-      return true;
-    } catch (_err) {
-      return false;
-    }
-  }
-
-  function showRemoteKiranaReply(replyText, audioDataUri) {
-    if (!remoteGuideReaction || !remoteReactionText) return;
-    const text = String(replyText || '').trim();
-    if (!text) return;
-    stopRemoteKiranaAudio();
-    if (remoteReactionTimer) {
-      clearTimeout(remoteReactionTimer);
-      remoteReactionTimer = null;
-    }
-    remoteReactionText.textContent = text;
-    remoteGuideReaction.hidden = false;
-
-    if (audioDataUri && audioRemoteKirana) {
-      audioRemoteKirana.src = audioDataUri;
-      audioRemoteKirana.currentTime = 0;
-      const p = audioRemoteKirana.play();
-      if (p && typeof p.then === 'function') {
-        p.then(() => {
-          remoteGuideReaction.classList.add('is-speaking');
-        }).catch(() => {
-          remoteGuideReaction.classList.remove('is-speaking');
-          if (!speakRemoteBrowserFallback(text)) {
-            scheduleRemoteReactionHide(5800);
-          }
-        });
-      }
-    } else if (!speakRemoteBrowserFallback(text)) {
-      scheduleRemoteReactionHide(5800);
-    }
-  }
-
-  if (audioRemoteKirana) {
-    audioRemoteKirana.addEventListener('ended', () => {
-      if (remoteGuideReaction) remoteGuideReaction.classList.remove('is-speaking');
-      scheduleRemoteReactionHide(2400);
-    });
-    audioRemoteKirana.addEventListener('error', () => {
-      if (remoteGuideReaction) remoteGuideReaction.classList.remove('is-speaking');
-      scheduleRemoteReactionHide(4500);
-    });
-  }
-
-  if (btnRemoteReactionClose) {
-    btnRemoteReactionClose.addEventListener('click', () => hideRemoteKiranaReply());
-  }
-
-  window.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && remoteGuideReaction && !remoteGuideReaction.hidden) {
-      hideRemoteKiranaReply();
-    }
-  });
-
-  function hideRemoteVoiceToast() {
-    if (!remoteVoiceToast) return;
-    if (remoteVoiceToastTimer) {
-      clearTimeout(remoteVoiceToastTimer);
-      remoteVoiceToastTimer = null;
-    }
-    if (remoteVoiceToastHideTimer) {
-      clearTimeout(remoteVoiceToastHideTimer);
-      remoteVoiceToastHideTimer = null;
-    }
-    remoteVoiceToast.classList.remove('is-visible');
-    remoteVoiceToast.hidden = true;
-  }
-
-  function showRemoteVoiceToast(message, durationMs = REMOTE_TOAST_DURATION_MS) {
+  function showRemoteVoiceToast(message) {
     if (!remoteVoiceToast || !message) return;
     if (remoteVoiceToastTimer) clearTimeout(remoteVoiceToastTimer);
     if (remoteVoiceToastHideTimer) clearTimeout(remoteVoiceToastHideTimer);
-    const totalMs = Math.max(800, Number(durationMs) || REMOTE_TOAST_DURATION_MS);
-    const fadeOutAtMs = Math.max(400, totalMs - 220);
     remoteVoiceToast.textContent = message;
     remoteVoiceToast.hidden = false;
     void remoteVoiceToast.offsetWidth;
     remoteVoiceToast.classList.add('is-visible');
     remoteVoiceToastTimer = setTimeout(() => {
-      remoteVoiceToastTimer = null;
       remoteVoiceToast.classList.remove('is-visible');
-    }, fadeOutAtMs);
-    remoteVoiceToastHideTimer = setTimeout(() => {
-      remoteVoiceToastHideTimer = null;
-      remoteVoiceToast.hidden = true;
-    }, totalMs);
+      remoteVoiceToastHideTimer = setTimeout(() => {
+        remoteVoiceToast.hidden = true;
+      }, 240);
+    }, 2800);
   }
 
   function setRemoteVoiceState(mode, statusMsg, transcriptMsg) {
@@ -642,20 +474,14 @@
       remoteVoiceResetTimer = null;
     }
     const listening = mode === 'listening';
-    const thinking = mode === 'thinking';
     const success = mode === 'success';
-    const isError = mode === 'error';
     if (remoteVoiceCard) {
       remoteVoiceCard.classList.toggle('is-listening', listening);
-      remoteVoiceCard.classList.toggle('is-thinking', thinking);
       remoteVoiceCard.classList.toggle('is-success', success);
-      remoteVoiceCard.classList.toggle('is-error', isError);
     }
     if (btnRemoteVoice) {
       btnRemoteVoice.classList.toggle('is-listening', listening);
-      btnRemoteVoice.classList.toggle('is-thinking', thinking);
       btnRemoteVoice.classList.toggle('is-success', success);
-      btnRemoteVoice.classList.toggle('is-error', isError);
       btnRemoteVoice.setAttribute('aria-pressed', listening ? 'true' : 'false');
     }
     if (remoteVoiceStatus && typeof statusMsg === 'string') {
@@ -667,104 +493,31 @@
     if (success) {
       remoteVoiceResetTimer = setTimeout(() => {
         setRemoteVoiceState('idle', REMOTE_VOICE_IDLE, '');
-      }, 2200);
-    } else if (isError) {
+      }, 2000);
+    } else if (mode === 'error') {
       remoteVoiceResetTimer = setTimeout(() => {
         setRemoteVoiceState('idle', REMOTE_VOICE_IDLE, '');
-      }, REMOTE_VOICE_ERROR_RESET_MS);
+      }, 3000);
     }
   }
 
-  function remoteAiActionLabel(action) {
-    if (action === 'open_2s') return 'Pintu dibuka 2 detik';
-    if (action === 'open') return 'Pintu dibuka';
-    if (action === 'close') return 'Pintu ditutup';
-    return 'Kirana Dewi menjawab';
-  }
-
   async function handleRemoteVoicePhrase(phrase) {
-    if (isExpired || !guestToken || isRemoteVoiceThinking) return;
+    if (isExpired || !guestToken) return;
     const clean = String(phrase || '').trim();
     if (!clean) return;
     const quoted = `"${clean}"`;
-
-    hideRemoteVoiceToast();
-    isRemoteVoiceThinking = true;
-    setRemoteVoiceLocked(true);
-    setRemoteVoiceState('thinking', 'Kirana Dewi sedang berpikir...', quoted);
-
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 16000);
-      let res;
-      try {
-        res = await apiRequest('/api/ai/chat', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Guest-Token': guestToken,
-          },
-          body: JSON.stringify({ message: clean }),
-          signal: controller.signal,
-        }, 16000);
-      } finally {
-        clearTimeout(timer);
-      }
-
-      if (res.status === 401 || res.status === 403) {
-        enterExpiredStage(guestName, 'revoked');
-        return;
-      }
-      if (res.status === 429) {
-        const wait = (res.data && res.data.retryAfterSec) ? `${res.data.retryAfterSec} dtk` : '2 detik';
-        showFeedback(`Tunggu sebentar (jeda ${wait}).`, 'warn');
-        showRemoteVoiceToast(`Tunggu sebentar (jeda ${wait})`);
-        setRemoteVoiceState('idle', REMOTE_VOICE_IDLE, '');
-        return;
-      }
-      if (res.ok && res.data && res.data.ok && res.data.reply) {
-        if (res.data.status) {
-          applyTelemetry(res.data.status);
-        }
-        const label = res.data.actionExecuted
-          ? remoteAiActionLabel(res.data.action)
-          : 'Kirana Dewi menjawab';
-        const audioSrc = res.data.audio || res.data.audioDataUri || null;
-        setRemoteVoiceState('success', label, quoted);
-        showRemoteKiranaReply(res.data.reply, audioSrc);
-        return;
-      }
-
-      // Fallback langsung ke kontrol pintu SG90 bila respons server tidak valid
-      const parsed = window.JogloVoice ? window.JogloVoice.parseCommand(clean) : null;
-      if (parsed && parsed.target === 'door') {
-        const ok = await sendGuestDoor(parsed.action, true);
-        if (ok) {
-          setRemoteVoiceState('success', parsed.doneLabel || parsed.label, quoted);
-        } else {
-          setRemoteVoiceState('idle', REMOTE_VOICE_IDLE, '');
-        }
-        return;
-      }
-
-      const errMsg = (res.data && res.data.message)
-        || (res.status >= 500
-          ? `Server AI sedang sibuk (HTTP ${res.status})`
-          : "Perintah tidak dikenali, coba 'Buka pintu'");
-      showRemoteVoiceToast(errMsg, REMOTE_TOAST_DURATION_MS);
-      setRemoteVoiceState('error', errMsg, quoted);
-    } catch (_err) {
-      const parsed = window.JogloVoice ? window.JogloVoice.parseCommand(clean) : null;
-      if (parsed && parsed.target === 'door') {
-        const ok = await sendGuestDoor(parsed.action, true);
-        setRemoteVoiceState(ok ? 'success' : 'idle', ok ? (parsed.doneLabel || parsed.label) : REMOTE_VOICE_IDLE, ok ? quoted : '');
-      } else {
-        showRemoteVoiceToast('Gagal menghubungi Kirana Dewi. Coba lagi.', REMOTE_TOAST_DURATION_MS);
-        setRemoteVoiceState('error', 'Koneksi AI terganggu', quoted);
-      }
-    } finally {
-      isRemoteVoiceThinking = false;
-      setRemoteVoiceLocked(false);
+    const parsed = window.JogloVoice ? window.JogloVoice.parseCommand(clean) : null;
+    if (!parsed || parsed.target !== 'door') {
+      setRemoteVoiceState('error', "Perintah tidak dikenali, coba 'Buka pintu'", quoted);
+      showFeedback('Ucapkan "Buka pintu", "Tutup pintu", atau "Buka sebentar".', 'warn');
+      return;
+    }
+    setRemoteVoiceState('idle', parsed.label, quoted);
+    const ok = await sendGuestDoor(parsed.action, true);
+    if (ok) {
+      setRemoteVoiceState('success', parsed.doneLabel || parsed.label, quoted);
+    } else {
+      setRemoteVoiceState('idle', REMOTE_VOICE_IDLE, '');
     }
   }
 
