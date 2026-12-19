@@ -25,6 +25,7 @@
   }
 
   const STORAGE_MODEL_KEY = 'joglo_chatbot_model';
+  const SpeechRecognitionApi = window.SpeechRecognition || window.webkitSpeechRecognition || null;
   let currentModelId = 'gpt-4o-mini';
   let loadedModels = [];
 
@@ -38,8 +39,8 @@
       svg: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c.6 5.2 4.8 9.4 10 10-5.2.6-9.4 4.8-10 10-.6-5.2-4.8-9.4-10-10 5.2-.6 9.4-4.8 10-10Z"/></svg>`
     },
     anthropic: {
-      name: 'Anthropic Claude',
-      svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 19L12 5l5.5 14"/><path d="M8.7 14h6.6"/></svg>`
+      name: 'Claude',
+      svg: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.2c.55 0 1 .45 1 1v5.1l3.6-3.6a1 1 0 1 1 1.42 1.42l-3.6 3.6h5.08a1 1 0 1 1 0 2h-5.08l3.6 3.6a1 1 0 0 1-1.42 1.42L13 13.14v5.06a1 1 0 1 1-2 0v-5.06l-3.6 3.6a1 1 0 1 1-1.42-1.42l3.6-3.6H4.5a1 1 0 1 1 0-2h5.08l-3.6-3.6A1 1 0 0 1 7.4 4.7L11 8.3V3.2c0-.55.45-1 1-1Z"/></svg>`
     },
     meta: {
       name: 'Meta Llama',
@@ -167,6 +168,11 @@
     '- Nyalakan lampu 2 (D19): [[ACTION:lamp_2_on]]',
     '- Matikan lampu 2 (D19): [[ACTION:lamp_2_off]]',
     '- Jeda/tunggu N detik (1-15 detik, wajib dipakai di antara langkah berurutan; minimal [[ACTION:wait_5]] setelah buka pintu sebelum tutup pintu karena servo bergerak halus): [[ACTION:wait_5]]',
+    'ATURAN CEK KONDISI PERANGKAT (WAJIB):',
+    '- Selalu cek "STATUS SENSOR RUMAH JOGLO SAAT INI" sebelum mengeluarkan tag aksi.',
+    '- Jika status Pintu saat ini SUDAH TERBUKA (atau EVAKUASI) dan pengguna hanya meminta membuka pintu (bukan rangkaian buka lalu tutup), JANGAN keluarkan tag [[ACTION:door_open]] / [[ACTION:door_auto]]. Jawab dengan ramah bahwa pintu saat ini sudah dalam keadaan terbuka (sudah dibuka sebelumnya), dan tawarkan apakah ingin ditutup.',
+    '- Jika status Pintu saat ini SUDAH TERTUTUP dan pengguna hanya meminta menutup pintu (bukan rangkaian buka lalu tutup), JANGAN keluarkan tag [[ACTION:door_close]]. Jawab dengan ramah bahwa pintu saat ini sudah tertutup.',
+    '- Berlaku juga untuk lampu: jika lampu yang diminta sudah dalam kondisi NYALA (atau sudah MATI), beri tahu kondisinya tanpa perlu mengeluarkan tag aksi yang sama.',
     'ATURAN RANGKAIAN PERINTAH (MULTI-STEP):',
     '- Jika pengguna meminta rangkaian berurutan (misal: "buka pintu dan nyalakan kedua lampu, lalu tutup pintu dan matikan lampu"), kamu WAJIB menyertakan SEMUA langkah secara berurutan lengkap dengan jeda [[ACTION:wait_5]] (atau sesuai detik yang diminta) di antara fase buka dan fase tutup.',
     '- Contoh urutan lengkap: [[ACTION:door_open]] [[ACTION:lamp_all_on]] [[ACTION:wait_5]] [[ACTION:door_close]] [[ACTION:lamp_all_off]]',
@@ -264,7 +270,12 @@
       if (!d || typeof d !== 'object') return '';
       const lamp1 = Array.isArray(d.lamps) ? (d.lamps[0] ? 'NYALA' : 'MATI') : '-';
       const lamp2 = Array.isArray(d.lamps) ? (d.lamps[1] ? 'NYALA' : 'MATI') : '-';
-      return [
+      const isStandalone = document.body.classList.contains('chat-standalone-page');
+      const guestActive = Boolean(d.guest && d.guest.active && d.guest.name);
+      const guestName = guestActive ? String(d.guest.name) : '';
+      const guestRem = guestActive ? Number(d.guest.remainingSec || 0) : 0;
+
+      const lines = [
         'STATUS SENSOR RUMAH JOGLO SAAT INI:',
         `- ESP32: ${d.espConnected ? 'Terhubung' : 'Offline'}`,
         `- Pintu: ${d.door || '-'}`,
@@ -272,7 +283,19 @@
         `- Sensor Api: ${d.flame ? 'BAHAYA API TERDETEKSI' : 'Aman'}`,
         `- Jarak Ultrasonik: ${typeof d.distance === 'number' ? d.distance + ' cm' : '-'}`,
         `- Suhu: ${typeof d.temp === 'number' ? d.temp + ' °C' : '-'}, Kelembapan: ${typeof d.humidity === 'number' ? d.humidity + '%' : '-'}`
-      ].join('\n');
+      ];
+
+      if (guestActive) {
+        if (isStandalone) {
+          lines.push(`- Nama pengguna (tamu) yang sedang chat denganmu saat ini: ${guestName} (sisa sesi ${guestRem} detik). Gunakan nama ini jika pengguna bertanya siapa namanya atau saat menyapa.`);
+        } else {
+          lines.push(`- Pengguna saat ini: Admin / Penjaga Stand. Tamu yang sedang aktif di /remote: ${guestName} (sisa sesi ${guestRem} detik).`);
+        }
+      } else if (!isStandalone) {
+        lines.push('- Pengguna saat ini: Admin / Penjaga Stand (belum ada tamu aktif di /remote).');
+      }
+
+      return lines.join('\n');
     } catch (_e) {
       return '';
     }
@@ -368,6 +391,28 @@
     let cmdIndex = 0;
     let lastWasCmd = false;
     const errors = [];
+    let skippedNotice = '';
+
+    // Safety guard for single-command requests if device is already in target state
+    if (cmdCount === 1 && actions.length === 1 && actions[0].type === 'cmd') {
+      const single = actions[0];
+      const live = await fetchStatusQuick();
+      if (live) {
+        const doorUpper = String(live.door || '').toUpperCase();
+        if ((single.key === 'door_open' || single.key === 'door_auto') && (doorUpper.includes('BUKA') || doorUpper.includes('EVAKUASI'))) {
+          statusEl.classList.add('is-done');
+          textEl.textContent = 'Pintu sudah terbuka sebelumnya';
+          scrollToBottom();
+          return;
+        }
+        if (single.key === 'door_close' && doorUpper.includes('TUTUP')) {
+          statusEl.classList.add('is-done');
+          textEl.textContent = 'Pintu sudah tertutup sebelumnya';
+          scrollToBottom();
+          return;
+        }
+      }
+    }
 
     for (const act of actions) {
       if (act.type === 'wait') {
@@ -783,14 +828,13 @@
 
   async function loadModels() {
     const fallbackModels = [
-      { id: 'gpt-4o-mini', label: 'GPT-4o Mini', provider: 'openai', tag: 'Cepat' },
-      { id: 'gpt-5-mini', label: 'GPT-5 Mini', provider: 'openai', tag: 'Populer' },
-      { id: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash', provider: 'google', tag: 'Cepat' },
-      { id: 'claude-sonnet-4', label: 'Claude Sonnet 4', provider: 'anthropic', tag: 'Cerdas' }
+      { id: 'gpt-4o-mini', label: 'GPT-4o Mini', provider: 'openai' },
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', provider: 'google' },
+      { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6', provider: 'anthropic' }
     ];
     let rawModels = fallbackModels;
     try {
-      const res = await fetch('/chatbot-models.json?v=2', { cache: 'no-store' });
+      const res = await fetch('/chatbot-models.json?v=3', { cache: 'no-store' });
       if (res.ok) {
         const parsed = await res.json();
         if (Array.isArray(parsed) && parsed.length > 0) {
@@ -871,7 +915,6 @@
   });
 
   // --- Microphone / Voice Input (Web Speech API) ---
-  const SpeechRecognitionApi = window.SpeechRecognition || window.webkitSpeechRecognition || null;
   let recognition = null;
   let isListening = false;
   let voiceStatusTimer = null;

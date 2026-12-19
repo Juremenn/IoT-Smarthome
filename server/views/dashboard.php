@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=25">
-  <link rel="stylesheet" href="/chatbot.css?v=13">
+  <link rel="stylesheet" href="/style.css?v=29">
+  <link rel="stylesheet" href="/chatbot.css?v=18">
 </head>
 <body>
 
@@ -281,50 +281,8 @@
 
       </div>
 
-      <!-- Bottom 2-Column Interactive Grid: Voice Command + QR Remote Access -->
+      <!-- Bottom Interactive Card: QR Remote Access -->
       <div class="interactive-grid">
-        <article class="card card-voice" id="cardVoice" aria-labelledby="voiceLabel">
-          <div class="card-top">
-            <h2 class="card-title voice-card-heading" id="voiceLabel">Kontrol Suara</h2>
-            <span class="voice-header-eq" id="voiceHeaderEq" aria-hidden="true">
-              <span></span><span></span><span></span>
-            </span>
-          </div>
-
-          <div class="voice-center">
-            <button type="button" class="voice-mic-btn" id="btnVoiceMic" aria-label="Ketuk untuk memberi perintah suara pintu" aria-pressed="false">
-              <svg class="voice-mic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="9" y="2" width="6" height="12" rx="3"/>
-                <path d="M5 10a7 7 0 0 0 14 0"/>
-                <line x1="12" y1="17" x2="12" y2="22"/>
-                <line x1="8" y1="22" x2="16" y2="22"/>
-              </svg>
-              <svg class="voice-check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="20 6 9 17 4 12"/>
-              </svg>
-            </button>
-
-            <div class="voice-status-copy">
-              <div class="voice-status-row">
-                <p class="voice-status-text" id="voiceStatusText">Ketuk &amp; ucapkan perintah</p>
-                <span class="voice-inline-wave" aria-hidden="true">
-                  <span></span><span></span><span></span><span></span>
-                </span>
-              </div>
-              <p class="voice-transcript" id="voiceTranscript" aria-live="polite"></p>
-            </div>
-          </div>
-
-          <div class="voice-suggestions">
-            <p class="voice-suggestions-label">Coba ucapkan:</p>
-            <div class="voice-chips" role="group" aria-label="Contoh perintah suara pintu">
-              <button type="button" class="voice-chip" data-voice-phrase="Buka pintu">&ldquo;Buka pintu&rdquo;</button>
-              <button type="button" class="voice-chip" data-voice-phrase="Tutup pintu">&ldquo;Tutup pintu&rdquo;</button>
-              <button type="button" class="voice-chip" data-voice-phrase="Buka sebentar">&ldquo;Buka sebentar&rdquo;</button>
-            </div>
-          </div>
-        </article>
-
         <article class="card card-remote" id="cardRemoteQr" aria-labelledby="remoteCardLabel">
           <div class="card-top">
             <h2 class="card-title" id="remoteCardLabel">Kendalikan dari HP</h2>
@@ -457,11 +415,8 @@
         <div class="chat-messages-wrap">
           <div class="chat-messages" id="chatMessages" role="log" aria-live="polite">
             <div class="chat-empty-state" id="chatEmptyState">
-              <div class="chat-empty-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z"/>
-                  <path d="M19 14l.9 2.1L22 17l-2.1.9L19 20l-.9-2.1L16 17l2.1-.9L19 14z"/>
-                </svg>
+              <div class="chat-empty-mascot">
+                <img src="/guide-female.png" alt="Kirana AI, maskot Rumah Joglo" loading="eager">
               </div>
               <h3 class="chat-empty-title">Tanya apa saja ke Kirana AI</h3>
               <p class="chat-empty-desc">Pilih model AI di kanan atas lalu kirim pertanyaan seputar Rumah Joglo Smart Home atau topik umum lainnya.</p>
@@ -626,6 +581,6 @@
 <script src="/voice.js?v=23" defer></script>
 <script src="/app.js?v=23" defer></script>
 <script src="https://js.puter.com/v2/" defer></script>
-<script src="/chatbot.js?v=13" defer></script>
+<script src="/chatbot.js?v=18" defer></script>
 </body>
 </html>

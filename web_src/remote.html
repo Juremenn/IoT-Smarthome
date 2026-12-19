@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/remote.css?v=28">
+  <link rel="stylesheet" href="/remote.css?v=29">
 </head>
 <body>
   <main class="remote-shell">
@@ -64,9 +64,33 @@
       </header>
 
       <div class="remote-stack">
+        <!-- Hero: Kirana AI Chatbot -->
+        <a href="/chatbot" class="remote-card remote-chat-hero" aria-label="Buka Kirana AI Chatbot">
+          <div class="chat-hero-top">
+            <span class="chat-hero-badge">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
+                <line x1="12" y1="3" x2="12" y2="21"/>
+                <line x1="4.2" y1="7.5" x2="19.8" y2="16.5"/>
+                <line x1="19.8" y1="7.5" x2="4.2" y2="16.5"/>
+              </svg>
+              <span>AI Asisten</span>
+            </span>
+            <span class="chat-hero-cta">
+              <span>Buka Chat</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="5" y1="12" x2="19" y2="12"/>
+                <polyline points="12 5 19 12 12 19"/>
+              </svg>
+            </span>
+          </div>
+          <h2 class="chat-hero-title">Kirana AI Chatbot</h2>
+          <p class="chat-hero-sub">Kendalikan pintu &amp; lampu pakai chat atau suara</p>
+        </a>
+
+        <!-- Kontrol Pintu -->
         <article class="remote-card" aria-labelledby="remoteDoorHeading">
           <div class="card-top">
-            <h2 class="card-label" id="remoteDoorHeading">Kontrol Pintu</h2>
+            <h2 class="card-label" id="remoteDoorHeading">Pintu</h2>
             <span class="door-badge" id="remoteDoorState">Memuat...</span>
           </div>
 
@@ -81,11 +105,12 @@
           </div>
         </article>
 
+        <!-- Lampu LED -->
         <article class="remote-card remote-lamp-card" aria-labelledby="remoteLampLabel">
           <div class="remote-lamp-header">
             <div class="remote-lamp-copy">
-              <h2 class="card-label" id="remoteLampLabel">Lampu LED</h2>
-              <span class="lamp-count-chip" id="remoteLampCount">0/2 menyala</span>
+              <h2 class="card-label" id="remoteLampLabel">Lampu</h2>
+              <span class="lamp-count-chip" id="remoteLampCount">0/2 nyala</span>
             </div>
             <button type="button" class="btn-lamp-remote" id="btnRemoteLampAll" aria-pressed="false">Nyalakan semua</button>
           </div>
@@ -98,7 +123,7 @@
               </span>
               <span class="tile-meta">
                 <span class="tile-name">Lampu 1</span>
-                <span class="tile-pin">D18 &middot; <span class="tile-state">Mati</span></span>
+                <span class="tile-pin"><span class="tile-state">Mati</span></span>
               </span>
             </button>
             <button type="button" class="remote-lamp-tile" data-lamp-id="2" aria-pressed="false">
@@ -109,91 +134,62 @@
               </span>
               <span class="tile-meta">
                 <span class="tile-name">Lampu 2</span>
-                <span class="tile-pin">D19 &middot; <span class="tile-state">Mati</span></span>
+                <span class="tile-pin"><span class="tile-state">Mati</span></span>
               </span>
             </button>
           </div>
         </article>
 
+        <!-- Sensor Grid 2x2 dengan Aksen Warna -->
         <div class="telemetry-grid">
-          <article class="remote-card metric-tile" aria-labelledby="remoteTempLabel">
-            <h2 class="card-label" id="remoteTempLabel">Suhu</h2>
-            <p class="metric-reading"><span id="remoteTempValue">--</span> <span class="metric-unit">&deg;C</span></p>
-            <p class="metric-note" id="remoteTempNote">Sensor DHT11</p>
+          <article class="remote-card metric-tile tile-temp" aria-labelledby="remoteTempLabel">
+            <div class="metric-head">
+              <span class="metric-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/>
+                </svg>
+              </span>
+              <h2 class="card-label" id="remoteTempLabel">Suhu</h2>
+            </div>
+            <p class="metric-reading"><span id="remoteTempValue">--</span><span class="metric-unit">&deg;C</span></p>
           </article>
 
-          <article class="remote-card metric-tile" aria-labelledby="remoteHumLabel">
-            <h2 class="card-label" id="remoteHumLabel">Kelembapan</h2>
-            <p class="metric-reading"><span id="remoteHumValue">--</span> <span class="metric-unit">%</span></p>
-            <p class="metric-note" id="remoteHumNote">Udara ruangan</p>
+          <article class="remote-card metric-tile tile-hum" aria-labelledby="remoteHumLabel">
+            <div class="metric-head">
+              <span class="metric-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+                </svg>
+              </span>
+              <h2 class="card-label" id="remoteHumLabel">Lembap</h2>
+            </div>
+            <p class="metric-reading"><span id="remoteHumValue">--</span><span class="metric-unit">%</span></p>
           </article>
 
-          <article class="remote-card metric-tile" aria-labelledby="remoteDistLabel">
-            <h2 class="card-label" id="remoteDistLabel">Jarak</h2>
+          <article class="remote-card metric-tile tile-dist" aria-labelledby="remoteDistLabel">
+            <div class="metric-head">
+              <span class="metric-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2 12h4"/><path d="M18 12h4"/><path d="M6 8v8"/><path d="M18 8v8"/><path d="M10 10v4"/><path d="M14 10v4"/>
+                </svg>
+              </span>
+              <h2 class="card-label" id="remoteDistLabel">Jarak</h2>
+            </div>
             <p class="metric-reading"><span id="remoteDistValue">--</span> <span class="metric-unit">cm</span></p>
-            <p class="metric-note" id="remoteDistNote">Menunggu sensor</p>
           </article>
 
-          <article class="remote-card metric-tile" id="remoteFlameCard" aria-labelledby="remoteFlameLabel">
-            <h2 class="card-label" id="remoteFlameLabel">Sensor Api</h2>
+          <article class="remote-card metric-tile tile-flame" id="remoteFlameCard" aria-labelledby="remoteFlameLabel">
+            <div class="metric-head">
+              <span class="metric-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>
+                </svg>
+              </span>
+              <h2 class="card-label" id="remoteFlameLabel">Api</h2>
+            </div>
             <p class="metric-reading flame-safe" id="remoteFlameState">Aman</p>
-            <p class="metric-note" id="remoteFlameNote">Mode siaga</p>
           </article>
         </div>
-
-        <article class="remote-card voice-remote-card" id="remoteVoiceCard" aria-labelledby="remoteVoiceLabel">
-          <div class="card-top">
-            <h2 class="card-label voice-card-heading" id="remoteVoiceLabel">Kontrol Suara</h2>
-            <span class="voice-header-eq" id="remoteVoiceHeaderEq" aria-hidden="true">
-              <span></span><span></span><span></span>
-            </span>
-          </div>
-          <div class="remote-voice-row">
-            <button type="button" class="remote-mic-btn" id="btnRemoteVoice" aria-label="Ketuk untuk memberi perintah suara pintu" aria-pressed="false">
-              <svg class="mic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="9" y="2" width="6" height="12" rx="3"/>
-                <path d="M5 10a7 7 0 0 0 14 0"/>
-                <line x1="12" y1="17" x2="12" y2="22"/>
-                <line x1="8" y1="22" x2="16" y2="22"/>
-              </svg>
-              <svg class="check-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="20 6 9 17 4 12"/>
-              </svg>
-            </button>
-            <div class="remote-voice-copy">
-              <div class="voice-status-row">
-                <p class="remote-voice-status" id="remoteVoiceStatus">Ketuk &amp; ucapkan perintah</p>
-                <span class="voice-inline-wave" aria-hidden="true">
-                  <span></span><span></span><span></span><span></span>
-                </span>
-              </div>
-              <p class="remote-voice-transcript" id="remoteVoiceTranscript" aria-live="polite"></p>
-            </div>
-          </div>
-          <div class="voice-suggestions">
-            <p class="voice-suggestions-label">Coba ucapkan:</p>
-            <div class="voice-chips" role="group" aria-label="Contoh perintah suara pintu">
-              <button type="button" class="voice-chip" data-voice-phrase="Buka pintu">&ldquo;Buka pintu&rdquo;</button>
-              <button type="button" class="voice-chip" data-voice-phrase="Tutup pintu">&ldquo;Tutup pintu&rdquo;</button>
-              <button type="button" class="voice-chip" data-voice-phrase="Buka sebentar">&ldquo;Buka sebentar&rdquo;</button>
-            </div>
-          </div>
-        </article>
-
-        <article class="remote-card remote-chat-card" aria-label="Kirana AI Chatbot">
-          <div class="remote-chat-left">
-            <span class="remote-chat-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-              </svg>
-            </span>
-            <div class="remote-chat-copy">
-              <h2 class="remote-chat-title">Kirana AI Chatbot</h2>
-              <p class="remote-chat-sub">Tanya &amp; kendalikan rumah lewat chat</p>
-            </div>
-          </div>
-          <a href="/chatbot" class="remote-chat-btn">Buka Chat</a>
-        </article>
       </div>
     </section>
 
@@ -213,6 +209,6 @@
   <div class="voice-toast" id="remoteVoiceToast" role="status" aria-live="polite" hidden></div>
 
   <script src="/voice.js?v=23" defer></script>
-  <script src="/remote.js?v=26" defer></script>
+  <script src="/remote.js?v=29" defer></script>
 </body>
 </html>

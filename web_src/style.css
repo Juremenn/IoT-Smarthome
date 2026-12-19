@@ -911,13 +911,6 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
   margin-top: 12px;
 }
 
-@media (min-width: 720px) {
-  .interactive-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: stretch;
-  }
-}
-
 .card-voice,
 .card-remote {
   display: flex;
@@ -2510,4 +2503,54 @@ body.tour-has-spotlight .card:not(.tour-spotlight) {
     transform: translate3d(0, calc(var(--drag-y, 0px) + 24px), 0) scale(0.94);
     filter: blur(4px);
   }
+}
+
+
+/* ==========================================================================
+   SUBTLE COLOR ACCENTS FOR ADMIN SENSOR CARDS (Synced with /remote palette)
+   ========================================================================== */
+
+#cardDoor .btn-primary {
+  background: linear-gradient(135deg, #9A3F1F 0%, #C65D2E 100%);
+  box-shadow: 0 4px 12px rgba(168, 74, 40, 0.2);
+}
+
+#cardDoor .btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #873519 0%, #B44F24 100%);
+}
+
+#cardFlame {
+  background: linear-gradient(160deg, #FFFFFF 55%, #ECFDF5 100%);
+  border-color: rgba(21, 128, 61, 0.14);
+}
+
+#cardFlame.is-danger,
+#cardFlame.danger {
+  background: linear-gradient(160deg, #FFFFFF 45%, #FEF2F2 100%);
+  border-color: var(--danger-border);
+}
+
+#cardDist {
+  background: linear-gradient(160deg, #FFFFFF 55%, #F5F3FF 100%);
+  border-color: rgba(124, 58, 237, 0.14);
+}
+
+#cardDist .segment.active,
+#cardDist .segment.is-active,
+#cardDist .segment.on {
+  background-color: #7C3AED;
+}
+
+#cardTemp {
+  background: linear-gradient(160deg, #FFFFFF 55%, #FFF7ED 100%);
+  border-color: rgba(234, 88, 12, 0.14);
+}
+
+#cardTemp .progress-fill {
+  background: linear-gradient(90deg, #F59E0B 0%, #EA580C 100%);
+}
+
+#cardRemoteQr .remote-duration-tag {
+  background: #EFF6FF;
+  color: #1D4ED8;
 }

@@ -25,7 +25,7 @@ html {
 
 body {
   min-height: 100dvh;
-  background-color: var(--bg-canvas);
+  background: radial-gradient(circle at top center, #FDF4F0 0%, #F5F5F7 56%, #EEF2FF 100%);
   color: var(--ink-primary);
   font-family: var(--font-sans);
   line-height: 1.45;
@@ -64,11 +64,12 @@ button:disabled {
 .login-card {
   width: 100%;
   max-width: 390px;
-  background-color: var(--bg-card);
-  border: 1px solid var(--border-card);
+  background: linear-gradient(170deg, #FFFFFF 65%, #FDF4F0 100%);
+  border: 1px solid rgba(168, 74, 40, 0.12);
+  border-top: 3px solid var(--accent);
   border-radius: 22px;
   padding: 28px 22px 22px;
-  box-shadow: 0 2px 10px rgba(17, 24, 39, 0.04);
+  box-shadow: 0 10px 28px rgba(17, 24, 39, 0.06), 0 2px 8px rgba(168, 74, 40, 0.06);
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -182,15 +183,16 @@ button:disabled {
   min-height: 48px;
   padding: 12px 16px;
   border-radius: 14px;
-  background-color: var(--accent);
+  background: linear-gradient(135deg, #9A3F1F 0%, #C65D2E 100%);
+  box-shadow: 0 6px 16px rgba(168, 74, 40, 0.24);
   color: #FFFFFF;
   font-size: 0.9375rem;
   font-weight: 600;
-  transition: background-color 0.16s ease, transform 0.1s ease;
+  transition: background 0.16s ease, transform 0.1s ease;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background-color: var(--accent-hover);
+  background: linear-gradient(135deg, #873519 0%, #B44F24 100%);
 }
 
 .btn-primary:active:not(:disabled) {
