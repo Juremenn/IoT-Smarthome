@@ -1,256 +1,219 @@
 ================================================================================
-          COMPLETE ISO 5807 FLOWCHART SPECIFICATION & STEP-BY-STEP GUIDE
-                   (RUMAH JOGLO MINIATURE SMART HOME IOT - ESP32)
+ALUR FLOWCHART BERSIH ISO 5807 (8 TAB HITAM-PUTIH)
+RUMAH JOGLO SMART HOME
 ================================================================================
-
-This plain-text specification documents the complete execution flow of the
-ESP32 firmware (src/*.cpp, include/config.h) and Web Dashboard (web_src/*)
-using standard ISO 5807 flowchart symbols. It is 100% synchronized with the
-5-tab Draw.io file (IotSmarthome.drawio).
-
---------------------------------------------------------------------------------
-TABLE OF CONTENTS:
-1. ISO 5807 STANDARD SYMBOL REFERENCE
-2. DIAGRAM 1: COMPLETE SYSTEM FLOWCHART (SEQUENTIAL 4-STAGE PIPELINE)
-3. DIAGRAM 2: SUBSYSTEM 1 - FIRE DETECTION & EMERGENCY EVACUATION
-4. DIAGRAM 3: SUBSYSTEM 2 - DOOR SERVO CONTROL (OPEN & SOFT-CLOSE)
-5. DIAGRAM 4: SUBSYSTEM 3 - DHT11 TELEMETRY & HOT-PLUG OLED DISPLAY
-6. DIAGRAM 5: SUBSYSTEM 4 - WEB DASHBOARD WORKFLOW
---------------------------------------------------------------------------------
-
+File Diagram : IotSmarthome.drawio (8 Tab)
+Panduan MD   : PANDUAN_FLOWCHART_SMART_HOME.md
+Gaya         : Polos Hitam-Putih, Bahasa Sederhana, Tanpa Nomor Pin
 
 ================================================================================
-1. ISO 5807 STANDARD SYMBOL REFERENCE
+TAB 1: 1. Alur Sistem Utama (pg_main)
 ================================================================================
+[Pembukaan]
+  M01 : Mulai -> M02
+  M02 : Siapkan Semua Perangkat (Pintu, Sensor & Layar) -> M03
+  M03 : Aktifkan Wi-Fi Hotspot & Web Dashboard -> M04
+  M04 : Tampilkan "Sistem Siap" di Layar OLED -> M11
 
-1. TERMINATOR (Capsule / Rounded Oval)
-   - Purpose: Marks the entry point (Start) and exit point (End) of a diagram.
-   - Examples: "Start (ESP32 Power ON)", "End (System Halted)".
+[Tahap 1: Sensor Api (Prioritas)]
+  M11 : Baca Sensor Api -> M12
+  M12 : Api Terdeteksi?
+        - Ya    -> M13
+        - Tidak -> M21
+  M13 : Aktifkan Mode Evakuasi & Kunci Tutup Web -> M14
+  M14 : Buka Pintu Cepat (1,8 Detik) -> M15
+  M15 : Peringatan OLED & Bunyikan Alarm Web -> M16
+  M16 : Api Sudah Padam (Aman 1,2 Detik)?
+        - Tidak -> M11
+        - Ya    -> M17
+  M17 : Matikan Alarm & Jadwalkan Tutup Pintu (2 Detik) -> M21
 
-2. PREPARATION (Hexagon)
-   - Purpose: Hardware GPIO setup, PWM timer allocation, I2C bus initialization,
-     standalone Wi-Fi Access Point startup, and HTTP server registration.
-   - Examples: "Initialize ESP32 Hardware...", "Start Standalone Wi-Fi AP...".
+[Tahap 2: Sensor Ultrasonik]
+  M21 : Mode Otomatis Aktif?
+        - Ya    -> M22
+        - Tidak -> M31
+  M22 : Ukur Jarak Objek -> M23
+  M23 : Objek <= 10 cm?
+        - Ya    -> M24
+        - Tidak -> M31
+  M24 : Buka Pintu / Perpanjang Waktu Tahan (2 Detik) -> M31
 
-3. INPUT / OUTPUT (Parallelogram)
-   - Purpose: Reading physical sensors (D34, D4/D5, D27), sending servo PWM
-     pulses (D13/D12), and exchanging HTTP GET/JSON packets (/api/*).
-   - Examples: "Read Digital Signal from Flame Sensor D34 (Every 5 ms)".
+[Tahap 3: Kontrol Pintu & Web]
+  M31 : Ada Perintah dari Web?
+        - Ya    -> M32 (Jalankan Perintah Web -> M33)
+        - Tidak -> M33
+  M33 : Gerakkan Servo Pintu Secara Halus -> M34
+  M34 : Waktu Tahan 2 Detik Habis?
+        - Ya    -> M35 (Tutup Pintu Perlahan -> M41)
+        - Tidak -> M41
 
-4. PROCESS (Rectangle)
-   - Purpose: Internal state updates, anti-flicker filtering, ultrasonic
-     distance math, and servo motion curves (easeInOutSine / easeSoftClose).
-   - Examples: "Soft-Close Door Smoothly from 0 deg to 180 deg (7000 ms)".
-
-5. DECISION (Diamond / Rhombus)
-   - Purpose: Binary conditional evaluation with two distinct labeled exit ports
-     (Yes and No). Multi-action choices use cascaded binary decision diamonds.
-   - Examples: "Is Fire Detected?", "Action == 'Open 2s'?".
-
-6. DISPLAY (Curved Display Symbol)
-   - Purpose: Visual output presented on the 128x64 SSD1306 OLED screen or
-     rendered on the Web Dashboard UI.
-   - Examples: "Flash OLED '! FIRE WARNING !' & Play Web Alarm (/alarm.mp3)".
-
-7. DELAY (D-Shaped Delay Symbol)
-   - Purpose: Explicit wait duration or hold timer.
-   - Examples: "Hold Door Open (2 Seconds)", "Wait Polling Interval (1000 ms)".
-
-
-================================================================================
-2. DIAGRAM 1: COMPLETE SYSTEM FLOWCHART (START -> END)
-================================================================================
-
-[TOP ROW: BOOT & INITIALIZATION]
-1. [M01 - TERMINATOR]  : Start (ESP32 Power ON)
-2. [M02 - PREPARATION] : Initialize ESP32 Hardware: Servo D13/D12 (Closed 180 deg),
-                         Fan D23 (OFF), Flame D34, Ultrasonic D4/D5, DHT11 D27,
-                         OLED D21/D22
-3. [M03 - PREPARATION] : Start Standalone Wi-Fi AP ("RumahJoglo-SmartHome",
-                         192.168.4.1) & HTTP Web Server (Port 80)
-4. [M04 - DISPLAY]     : Display "System Ready" Status & IP Address on OLED Screen
-5. [M05 - INPUT/OUTPUT]: Sample All Sensors (Flame D34, HC-SR04, DHT11 D27) &
-                         Poll HTTP Requests (/api/*)
-
-[STAGE 1: FIRE DETECTION & EVACUATION (PRIORITY 1)]
-6. [C1_1 - DECISION]   : Flame Sensor (D34) Detects Fire? (Filter >= 15 ms)
-                         |-- [No (Safe)] -> Advance to Stage 2 (C2_1)
-                         +-- [Yes]       -> Continue to C1_2
-7. [C1_2 - PROCESS]    : Emergency Evacuation Mode: Force Door Open to 0 deg &
-                         Lock Web "Close" Button
-8. [C1_3 - I/O]        : Drive Servo PWM (D13/D12) Open Immediately to 0 deg
-9. [C1_4 - DISPLAY]    : Flash OLED "! FIRE WARNING !" & Play Web Alarm (/alarm.mp3)
-10.[C1_5 - DECISION]   : Fire Extinguished & Quiet >= 1.2 Seconds?
-                         |-- [No (Fire Active)] -> Loop back to C1_3
-                         +-- [Yes]              -> Continue to C1_6
-11.[C1_6 - PROCESS]    : Clear Evacuation, Stop Alarm, & Set Auto-Close Timer (+2 s)
-                         -> Advance to Stage 2 (C2_1)
-
-[STAGE 2: WEB DASHBOARD CONTROLS (CASCADED BINARY DECISIONS)]
-12.[C2_1 - DECISION]   : Web Button Pressed on Dashboard?
-                         |-- [No]  -> Advance to Stage 3 (C3_1)
-                         +-- [Yes] -> Continue to C2_2
-13.[C2_2 - DECISION]   : Action == "Open 2s"?
-                         |-- [Yes] -> [C2_5 - PROCESS] Open 2 Seconds: Open to 0 deg,
-                         |            Hold 2 s, Soft-Close to 180 deg -> Advance to C3_1
-                         +-- [No]  -> Continue to C2_3
-14.[C2_3 - DECISION]   : Action == "Keep Open"?
-                         |-- [Yes] -> [C2_6 - PROCESS] Keep Open: Open to 0 deg & Latch
-                         |            (Ignore Ultrasonic Sensor) -> Advance to C3_1
-                         +-- [No]  -> Continue to C2_4
-15.[C2_4 - DECISION]   : Action == "Close"?
-                         |-- [Yes] -> [C2_7 - PROCESS] Close (If No Fire Active):
-                         |            Soft-Close Door to 180 deg -> Advance to C3_1
-                         +-- [No (Polarity)] -> [C2_8 - PROCESS] Toggle Flame Polarity:
-                                      Switch Active-HIGH / Active-LOW -> Advance to C3_1
-
-[STAGE 3: ULTRASONIC AUTOMATIC DOOR]
-16.[C3_1 - DECISION]   : Door in "Keep Open" Mode or Evacuating?
-                         |-- [Yes (Bypass)] -> Advance to Stage 4 (C4_1)
-                         +-- [No]           -> Continue to C3_2
-17.[C3_2 - I/O]        : Calculate HC-SR04 Distance (D4/D5) = (Duration * 0.034) / 2 cm
-18.[C3_3 - DECISION]   : Object Detected? (Distance <= Trigger Limit)
-                         |-- [Yes] -> [C3_4 - PROCESS] Open Door to 0 deg / Extend 2 s
-                         |            Hold Timer / Anti-Pinch Reverse Open -> C4_1
-                         +-- [No]  -> Continue to C3_5
-19.[C3_5 - DECISION]   : Door Auto-Open & 2-Second Hold Expired?
-                         |-- [Yes] -> [C3_6 - PROCESS] Soft-Close Door Smoothly to
-                         |            180 deg (7000 ms Curve) -> Advance to C4_1
-                         +-- [No]  -> Advance to Stage 4 (C4_1)
-
-[STAGE 4: DHT11 TELEMETRY & OLED DISPLAY]
-20.[C4_1 - DECISION]   : Door Stationary & DHT11 Interval >= 2.1 s?
-                         |-- [No (Defer)] -> Jump to C4_6
-                         +-- [Yes]        -> Continue to C4_2
-21.[C4_2 - I/O]        : Read Temperature (C) & Humidity (%) from DHT11 Sensor (Pin D27)
-22.[C4_3 - DECISION]   : DHT11 Data Valid? (-10..80 C & 0..100%)
-                         |-- [Yes] -> [C4_4 - PROCESS] Store New Temp & Humidity
-                         |            (Reset Failure Counter) -> Continue to C4_6
-                         +-- [No]  -> [C4_5 - PROCESS] Retain Last Valid Reading
-                                      (Max 5 Consecutive Failures) -> Continue to C4_6
-23.[C4_6 - DISPLAY]    : SSD1306 OLED (D21/D22 Hot-Plug): Render IP, Wayang, Temp, &
-                         FIRE: SAFE -> Continue to Bottom Row (M06)
-
-[BOTTOM ROW: ACTUATOR OUTPUT, WEB SYNC & LOOP CHECK]
-24.[M06 - I/O]         : Send Door Servo PWM Signal (D13 & D12: 50 Hz, Open 0 deg /
-                         Soft-Close 180 deg)
-25.[M07 - DISPLAY]     : Update Web Dashboard (Devices Tab: 5 Cards & Distance Gauge,
-                         Pinout Info Tab)
-26.[M08 - DECISION]    : Is System Powered OFF?
-                         |-- [No (Continue Loop)] -> Loop back to M05
-                         +-- [Yes]                -> [M09 - TERMINATOR] End (System Halted)
-
+[Tahap 4: Suhu, Layar & Daya]
+  M41 : Baca Suhu & Kelembaban (Tiap 3 Detik) -> M42
+  M42 : Perbarui Layar OLED, Web & Monitor Serial -> M43
+  M43 : Sistem Dimatikan?
+        - Tidak (Ulang) -> M11
+        - Ya            -> M44 (Selesai)
 
 ================================================================================
-3. DIAGRAM 2: SUBSYSTEM 1 - FIRE DETECTION & EMERGENCY EVACUATION
+TAB 2: 2. Pembukaan Sistem (pg_boot)
 ================================================================================
-
-1. [A01 - TERMINATOR]  : Start
-2. [A02 - PREPARATION] : Initialize Flame Sensor D34 (Default Active-HIGH)
-3. [A03 - DECISION]    : Toggle Polarity via Web?
-                         |-- [Yes] -> [A03A - PROCESS] Invert Flame Polarity
-                         |            (Active-HIGH / Active-LOW) -> A04
-                         +-- [No]  -> A04
-4. [A04 - I/O]         : Read Digital Signal from Flame Sensor D34 (Every 5 ms)
-5. [A05 - PROCESS]     : Apply Anti-Flicker Filter (Active >= 15 ms / Streak >= 2)
-6. [A06 - DECISION]    : Is Fire Detected?
-                         |-- [No (Safe)]       -> [A12 - DISPLAY] Display "Safe / Normal"
-                         |                        Status on OLED & Web Dashboard -> A13
-                         +-- [Yes (Emergency)] -> A07
-7. [A07 - PROCESS]     : Emergency Evacuation Mode: Force Door Open to 0 deg &
-                         Lock Web "Close" Button
-8. [A08 - I/O]         : Drive Servo PWM (D13/D12) Open Immediately to 0 deg
-9. [A09 - DISPLAY]     : Flash OLED "! FIRE WARNING !" & Play Web Alarm (/alarm.mp3)
-10.[A10 - DECISION]    : Fire Extinguished & Quiet >= 1.2 Seconds?
-                         |-- [No (Fire Active)] -> Loop back to A04
-                         +-- [Yes]              -> A11
-11.[A11 - PROCESS]     : Clear Evacuation State, Stop Alarm, & Set Auto-Close Timer (+2 s)
-12.[A13 - TERMINATOR]  : End
-
+  B01  : Mulai (Alat Dinyalakan) -> B02
+  B02  : Aktifkan Monitor Serial -> B03
+  B03  : Terjadi Gangguan Saat Restart?
+         - Ya    -> B03A (Catat Peringatan di Log Sistem -> B04)
+         - Tidak -> B04
+  B04  : Siapkan Servo Pintu (Posisi Awal Tertutup) -> B05
+  B05  : Siapkan Sensor Ultrasonik & Sensor Api -> B06
+  B06  : Siapkan Sensor Suhu & Muat Kalibrasi -> B07
+  B07  : Jalankan Pembacaan Suhu di Latar Belakang -> B08
+  B08  : Deteksi Layar OLED -> B09
+  B09  : Tampilkan Status "Memulai Sistem..." -> B10
+  B10  : Aktifkan Wi-Fi Hotspot "RumahJoglo-SmartHome" -> B11
+  B11  : Aktifkan Web Server Dashboard Kontrol -> B12
+  B12  : Tampilkan "Sistem Siap" & Alamat Web di OLED -> B13
+  B13  : Selesai Pembukaan (Masuk Mode Utama)
 
 ================================================================================
-4. DIAGRAM 3: SUBSYSTEM 2 - DOOR SERVO CONTROL (OPEN & SOFT-CLOSE)
+TAB 3: 3. Sensor Api & Evakuasi (pg_flame)
 ================================================================================
-
-1. [P01  - TERMINATOR] : Start
-2. [P02  - PREPARATION]: Initialize Servo D13/D12 (Closed 180 deg) & Ultrasonic
-                         HC-SR04 (D4/D5)
-3. [P03A - DECISION]   : Command == "Keep Open"?
-                         |-- [Yes] -> [P04A - I/O] Web Button: "Keep Open" ->
-                         |            [P05A - PROCESS] Open to 0 deg & Hold Open
-                         |            Continuously -> P11
-                         +-- [No]  -> P03B
-4. [P03B - DECISION]   : Command == "Open 2s"?
-                         |-- [Yes] -> [P04B - I/O] Web Button: "Open 2 Seconds" -> P06
-                         +-- [No]  -> P03C
-5. [P03C - DECISION]   : Trigger == Ultrasonic?
-                         |-- [Yes]        -> [P04C - I/O] Ultrasonic Sensor (D4/D5):
-                         |                   Measure Distance (cm) -> P05C
-                         +-- [No (Close)] -> [P04D - I/O] Web Button: "Close"
-                                             (If No Fire) -> P08
-6. [P05C - DECISION]   : Distance > 0 cm & <= Trigger Threshold?
-                         |-- [Yes] -> P06
-                         +-- [No]  -> P12 (End)
-7. [P06  - I/O]        : Drive Servo (D13/D12) Open to 0 deg (5000 ms Sine Curve)
-8. [P07  - DELAY]      : Hold Door Open (2 Seconds) (Extend While Object Present)
-9. [P08  - PROCESS]    : Soft-Close Door Smoothly from 0 deg to 180 deg (7000 ms)
-10.[P09  - DECISION]   : Object Detected While Closing?
-                         |-- [Yes (Anti-Pinch Reverse)] -> Loop back to P06
-                         +-- [No]                       -> P10
-11.[P10  - I/O]        : Send Smooth PWM Until Door Fully Closed at 180 deg
-12.[P11  - DISPLAY]    : Update Door Status on Web Dashboard (Closed / Open / Auto Cycle)
-13.[P12  - TERMINATOR] : End
-
+  F01  : Mulai -> F02
+  F02  : Siapkan Sensor Api -> F03
+  F03  : Ubah Logika Sensor dari Web?
+         - Ya    -> F03A (Balik Logika Sensor Api -> F04)
+         - Tidak -> F04
+  F04  : Baca Sinyal Sensor Api -> F05
+  F05  : Saring Sinyal Palsu (Konfirmasi Api Nyata) -> F06
+  F06  : Api Terdeteksi?
+         - Ya    -> F07
+         - Tidak -> F12 (Tampilkan Status Aman di OLED & Web -> F13)
+  F07  : Aktifkan Evakuasi & Kunci Tombol Tutup Web -> F08
+  F08  : Buka Pintu Cepat (1,8 Detik) -> F09
+  F09  : Kedipkan Peringatan OLED & Bunyikan Alarm Web -> F10
+  F10  : Api Padam & Aman Selama 1,2 Detik?
+         - Tidak -> F04
+         - Ya    -> F11 (Matikan Alarm & Jadwalkan Tutup Pintu 2 Detik -> F13)
+  F13  : Selesai
 
 ================================================================================
-5. DIAGRAM 4: SUBSYSTEM 3 - DHT11 TELEMETRY & HOT-PLUG OLED DISPLAY
+TAB 4: 4. Sensor Ultrasonik (pg_ultra)
 ================================================================================
-
-1. [D01  - TERMINATOR] : Start
-2. [D02  - PREPARATION]: Initialize DHT11 (D27) & OLED I2C Bus (D21/D22)
-3. [D03  - DECISION]   : Door Stationary & DHT11 Interval >= 2.1 s?
-                         |-- [No (Defer)] -> D07
-                         +-- [Yes]        -> D04
-4. [D04  - I/O]        : Read Temperature (C) & Humidity (%) from DHT11 (Pin D27)
-5. [D05  - DECISION]   : Data Valid (-10..80 C & 0..100%)?
-                         |-- [Yes] -> [D06A - PROCESS] Store New Temp & Humidity
-                         |            (Reset Failure Counter) -> D07
-                         +-- [No]  -> [D06B - PROCESS] Retain Last Valid Reading
-                                      (Max 5 Consecutive Failures) -> D07
-6. [D07  - DECISION]   : OLED Display Active (0x3C / 0x3D)?
-                         |-- [Yes] -> [D08A - DISPLAY] Render IP, Wayang Animation,
-                         |            Temp C, Humidity %, & "FIRE: SAFE" on OLED -> D09
-                         +-- [No]  -> [D08B - PROCESS] Auto Re-Scan I2C Every 1500 ms
-                                      (Hot-Plug Recovery) -> D09
-7. [D09  - DISPLAY]    : Update "Room Temperature" Card & Progress Bar on Web Dashboard
-8. [D10  - TERMINATOR] : End
-
+  U01  : Mulai -> U02
+  U02  : Siapkan Sensor Ultrasonik -> U03
+  U03  : Mode Pintu Otomatis Aktif?
+         - Ya    -> U04
+         - Tidak -> U10
+  U04  : Kirim Sinyal Gelombang (Tiap 45 ms) -> U05
+  U05  : Pantulan Sinyal Diterima?
+         - Ya    -> U06
+         - Tidak -> U05A (Reset Sensor & Tandai Di Luar Jangkauan -> U10)
+  U06  : Hitung Jarak & Ambil Nilai Tengah (3 Data) -> U07
+  U07  : Jarak <= 10 cm (2x Berturut-turut)?
+         - Ya    -> U08
+         - Tidak -> U07A (Tetap Siaga, Pintu Tidak Dipicu -> U10)
+  U08  : Pintu Sedang Ditahan Manual dari Web?
+         - Ya    -> U10
+         - Tidak -> U09 (Picu Pintu Terbuka Otomatis -> U10)
+  U10  : Selesai
 
 ================================================================================
-6. DIAGRAM 5: SUBSYSTEM 4 - WEB DASHBOARD WORKFLOW
+TAB 5: 5. Kontrol Servo Pintu (pg_door)
 ================================================================================
+  D01  : Mulai -> D02
+  D02  : Siapkan Servo Pintu (Posisi Tertutup) -> D03
+  D03  : Ada Darurat Api?
+         - Ya    -> D03A (Buka Pintu Cepat 1,8 Detik -> D12)
+         - Tidak -> D04
+  D04  : Perintah "Buka Terus" dari Web?
+         - Ya    -> D04A (Buka Pintu Halus & Tahan Terbuka -> D12)
+         - Tidak -> D05
+  D05  : Perintah "Tutup" dari Web?
+         - Ya    -> D05A (Tutup Pintu Halus, Jeda Sensor 3 Detik -> D12)
+         - Tidak -> D06
+  D06  : Dipicu Ultrasonik / "Buka 2 Detik"?
+         - Ya    -> D07
+         - Tidak -> D13
+  D07  : Buka Pintu Halus (7 Detik) -> D08
+  D08  : Tahan Pintu Terbuka (2 Detik) -> D09
+  D09  : Mulai Tutup Pintu Halus (7 Detik) -> D10
+  D10  : Ada Objek Saat Pintu Menutup?
+         - Ya (Anti-Jepit) -> D07
+         - Tidak           -> D11 (Tutup Pintu Hingga Rapat -> D12)
+  D12  : Perbarui Status Pintu di Web & Monitor Serial -> D13
+  D13  : Selesai
 
-1. [W01  - TERMINATOR] : Start
-2. [W02  - PREPARATION]: Connect Wi-Fi "RumahJoglo-SmartHome" & Open http://192.168.4.1
-3. [W03  - DISPLAY]    : Load Dashboard Page & Unlock Browser Audio Context
-4. [W04  - I/O]        : Send GET /api/status to ESP32 (Poll Every 1000 ms)
-5. [W05  - DECISION]   : Selected Navigation Tab?
-                         |-- [Devices]     -> [W06A - DISPLAY] "Devices" Tab (5 Cards):
-                         |                    Door, Flame Sensor, Door Trigger, Obstacle
-                         |                    Distance Gauge, & Room Temp -> W07
-                         +-- [Pinout Info] -> [W06B - DISPLAY] "Pinout Info" Tab:
-                                              Automation & Fire Evacuation Flow Diagram
-                                              + GPIO Specifications -> W07
-6. [W07  - DECISION]   : Flame Status == TRUE (Emergency)?
-                         |-- [Yes] -> [W07A - DISPLAY] Red Alert "FIRE HAZARD!" &
-                         |            Play Alarm (/alarm.mp3) -> W08
-                         +-- [No]  -> W08
-7. [W08  - DECISION]   : User Clicked Control Button (Door / Flame Polarity)?
-                         |-- [Yes] -> [W08A - I/O] Send GET (/api/door or /api/flame)
-                         |            & Receive Updated JSON -> W09
-                         +-- [No]  -> W09
-8. [W09  - DELAY]      : Wait Polling Interval (1000 ms)
-9. [W10  - DECISION]   : Close Dashboard Page?
-                         |-- [No]  -> Loop back to W04
-                         +-- [Yes] -> [W11 - TERMINATOR] End
+================================================================================
+TAB 6: 6. Sensor Suhu & Kelembaban (pg_dht)
+================================================================================
+[Pembacaan Otomatis]
+  H01  : Mulai -> H02
+  H02  : Siapkan Sensor Suhu & Muat Kalibrasi -> H03
+  H03  : Tunggu Sensor Stabil (1,5 Detik) -> H04
+  H04  : Baca Suhu & Kelembaban -> H05
+  H05  : Data Valid?
+         - Ya    -> H06
+         - Tidak -> H05A (Gagal <= 3x? Ya: H05B Pakai Data Terakhir -> H10;
+                    Tidak: H05C Tandai Sensor Bermasalah -> H10)
+  H06  : Ada Lonjakan Data Tidak Wajar?
+         - Ya    -> H06A (Abaikan Lonjakan Maks 2x Tolak -> H10)
+         - Tidak -> H07 (Terapkan Kalibrasi & Haluskan Nilai) -> H08
+                    (Simpan Data Suhu & Kelembaban Terbaru) -> H10
+  H10  : Tunggu 3 Detik (Cegah Sensor Panas) -> H11
+  H11  : Sistem Dimatikan?
+         - Tidak -> H04
+         - Ya    -> H12 (Selesai)
+
+[Kalibrasi dari Web (Opsional)]
+  HC1  : Mulai Kalibrasi -> HC2
+  HC2  : Terima Nilai Kalibrasi dari Web -> HC3
+  HC3  : Reset ke Default?
+         - Ya    -> HC4A (Hapus Kalibrasi Tersimpan -> HC5)
+         - Tidak -> HC4B (Simpan Kalibrasi Baru -> HC5)
+  HC5  : Kirim Status Terbaru -> HC6 (Selesai)
+
+================================================================================
+TAB 7: 7. Layar OLED & Serial (pg_display)
+================================================================================
+[Jalur A: Layar OLED]
+  O01  : Mulai -> O02
+  O02  : Pintu Diam atau Ada Api?
+         - Ya    -> O03
+         - Tidak -> O06
+  O03  : Layar OLED Terhubung?
+         - Ya    -> O04
+         - Tidak -> O03A (Cari Ulang Layar OLED Tiap 1,5 Detik -> O06)
+  O04  : Ada Bahaya Api?
+         - Ya    -> O05A (Tampilkan Peringatan Api Berkedip -> O06)
+         - Tidak -> O05B (Tampilkan Alamat Web, Wayang, Suhu & Status Aman -> O06)
+  O06  : Selesai
+
+[Jalur B: Monitor Serial]
+  S01  : Mulai -> S02
+  S02  : Catat Kejadian Terbaru (Maks 5 Log) -> S03
+  S03  : Waktunya Perbarui Tampilan?
+         - Ya    -> S04 (Susun Tabel Status & Daftar Log) -> S05
+                    (Tampilkan Dashboard di Monitor Serial) -> S06
+         - Tidak -> S06
+  S06  : Selesai
+
+================================================================================
+TAB 8: 8. Web Dashboard (pg_web)
+================================================================================
+  W01  : Mulai -> W02
+  W02  : Hubungkan ke Wi-Fi "RumahJoglo-SmartHome" -> W03
+  W03  : Buka Halaman Web & Aktifkan Audio Alarm -> W04
+  W04  : Ambil Data Status Terbaru (Tiap 0,4 Detik) -> W05
+  W05  : Koneksi Berhasil?
+         - Ya    -> W06
+         - Tidak -> W05A (Tampilkan Pesan Terputus & Tombol Coba Lagi -> W09)
+  W06  : Tampilkan Menu Perangkat (Pintu, Api, Jarak, Suhu) & Info -> W07
+  W07  : Status Api Bahaya?
+         - Ya    -> W07A (Kunci Tombol Pintu & Bunyikan Alarm Web -> W08)
+         - Tidak -> W08
+  W08  : Pengguna Menekan Tombol Kontrol?
+         - Ya    -> W08A (Kirim Perintah ke Alat -> W09)
+         - Tidak -> W09
+  W09  : Tunggu 0,4 Detik -> W10
+  W10  : Halaman Ditutup?
+         - Tidak -> W04
+         - Ya    -> W11 (Selesai)
 ================================================================================
