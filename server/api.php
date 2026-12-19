@@ -11,10 +11,32 @@ $envPin = getenv("ADMIN_PIN");
 define("ADMIN_PIN", ($envPin !== false && $envPin !== "") ? $envPin : "000000");
 
 $tFile = "/tmp/telemetry.json";
+$seqFile = "/tmp/telemetry.seq";
 $cFile = "/tmp/cmd.txt";
 $gFile = "/tmp/guest_session.json";
 $aFile = "/tmp/admin_sessions.json";
 $rFile = "/tmp/admin_rate_limit.json";
+
+function enqueueCommand($cFile, $cmd) {
+    $fp = @fopen($cFile, "c+");
+    if (!$fp) {
+        return false;
+    }
+    if (flock($fp, LOCK_EX)) {
+        fseek($fp, 0, SEEK_END);
+        fwrite($fp, trim((string)$cmd) . "\n");
+        fflush($fp);
+        flock($fp, LOCK_UN);
+    }
+    fclose($fp);
+    return true;
+}
+
+function readTelemetrySeq($seqFile) {
+    clearstatcache(true, $seqFile);
+    $v = @file_get_contents($seqFile);
+    return ($v !== false) ? trim($v) : "";
+}
 
 $uri = parse_url($_SERVER["REQUEST_URI"] ?? "", PHP_URL_PATH) ?: "/";
 $method = $_SERVER["REQUEST_METHOD"] ?? "GET";
@@ -417,10 +439,10 @@ if (strpos($uri, "/api/door") !== false && isset($_GET["action"])) {
     }
 
     if (in_array($act, ["auto", "open", "close"], true)) {
-        file_put_contents($cFile, $act);
+        enqueueCommand($cFile, $act);
         $wroteCmd = true;
     } elseif ($act === "set_mode" && isset($_GET["mode"])) {
-        file_put_contents($cFile, "mode_" . intval($_GET["mode"]));
+        enqueueCommand($cFile, "mode_" . intval($_GET["mode"]));
         $wroteCmd = true;
     }
 } elseif (strpos($uri, "/api/lamp") !== false) {
@@ -431,29 +453,32 @@ if (strpos($uri, "/api/door") !== false && isset($_GET["action"])) {
     }
     if (in_array($act, ["on", "off", "toggle"], true)) {
         if ($lampId >= 1 && $lampId <= 2) {
-            file_put_contents($cFile, "lamp_{$lampId}_{$act}");
+            enqueueCommand($cFile, "lamp_{$lampId}_{$act}");
         } else {
-            file_put_contents($cFile, "lamp_" . $act);
+            enqueueCommand($cFile, "lamp_" . $act);
         }
         $wroteCmd = true;
     }
 } elseif (strpos($uri, "/api/flame") !== false && isset($_GET["toggle_logic"])) {
     requireAdmin($aFile);
-    file_put_contents($cFile, "toggle_flame");
+    enqueueCommand($cFile, "toggle_flame");
     $wroteCmd = true;
 } elseif (strpos($uri, "/api/calibrate") !== false) {
     requireAdmin($aFile);
 }
 
 if ($wroteCmd) {
-    $prevMtime = file_exists($tFile) ? filemtime($tFile) : 0;
+    $prevSeq = readTelemetrySeq($seqFile);
     $deadline = microtime(true) + 0.65;
     while (microtime(true) < $deadline) {
-        usleep(40000);
+        usleep(10000);
         clearstatcache(true, $cFile);
-        clearstatcache(true, $tFile);
-        if (!file_exists($cFile) && file_exists($tFile) && filemtime($tFile) > $prevMtime) {
-            break;
+        $cmdEmpty = !file_exists($cFile) || (@filesize($cFile) === 0);
+        if ($cmdEmpty) {
+            $curSeq = readTelemetrySeq($seqFile);
+            if ($curSeq !== "" && $curSeq !== $prevSeq) {
+                break;
+            }
         }
     }
 }

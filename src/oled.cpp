@@ -87,10 +87,11 @@ void drawCentered(int16_t y, const char *txt, int16_t minX = 0, int16_t maxX = 1
 bool detect(bool force) {
   if (active) return true;
   unsigned long now = millis();
-  if (!force && now - lastScan < 1500) return false;
+  if (!force && now - lastScan < 5000) return false;
   lastScan = now;
 
   Wire.begin(cfg::PIN_SDA, cfg::PIN_SCL);
+  Wire.setTimeOut(15);
   Wire.setClock(100000);
   Wire.beginTransmission(0x3C);
   byte err3C = Wire.endTransmission();
@@ -102,6 +103,7 @@ bool detect(bool force) {
     if (display.begin(SSD1306_SWITCHCAPVCC, target)) {
       active = true;
       address = target;
+      Wire.setTimeOut(20);
       Wire.setClock(400000);
       display.clearDisplay();
       display.display();
@@ -111,6 +113,7 @@ bool detect(bool force) {
   } else if (err3C >= 4 || err3D >= 4) {
     Wire.end();
     Wire.begin(cfg::PIN_SDA, cfg::PIN_SCL);
+    Wire.setTimeOut(15);
   }
   return false;
 }

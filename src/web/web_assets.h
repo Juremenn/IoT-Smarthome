@@ -16,5 +16,11 @@ extern const size_t APP_JS_GZ_LEN;
 extern const uint8_t JOGLO_PNG[] PROGMEM;
 extern const size_t JOGLO_PNG_LEN;
 
+extern const uint8_t GUIDE_FEMALE_PNG[] PROGMEM;
+extern const size_t GUIDE_FEMALE_PNG_LEN;
+
+extern const uint8_t WELCOME_MP3[] PROGMEM;
+extern const size_t WELCOME_MP3_LEN;
+
 extern const uint8_t ALARM_MP3[] PROGMEM;
 extern const size_t ALARM_MP3_LEN;

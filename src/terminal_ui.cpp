@@ -456,6 +456,9 @@ void pushLogEntry(TerminalTag tag, const char *fmt, va_list args) {
 }
 
 void renderFrame(unsigned long now) {
+  // Cek cepat sebelum menyusun frame agar Core 1 tidak buang CPU saat TX UART masih penuh
+  if ((size_t)Serial.availableForWrite() < 2048) return;
+
   FrameWriter w(frameBuf, sizeof(frameBuf));
 
   // Gunakan alternate screen buffer (idempoten) agar header tidak pernah menumpuk di scrollback

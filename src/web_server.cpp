@@ -11,6 +11,7 @@
 #include "lamp.h"
 #include "oled.h"
 #include "sensors.h"
+#include "telemetry_client.h"
 #include "web/web_assets.h"
 
 namespace {
@@ -74,7 +75,10 @@ void sendGzipAsset(const char *type, const uint8_t *data, size_t len, const char
 }
 
 void handleFlame() {
-  if (server.hasArg("toggle_logic")) flameToggleLogic();
+  if (server.hasArg("toggle_logic")) {
+    flameToggleLogic();
+    telemetryNotify();
+  }
   handleStatus();
 }
 
@@ -90,6 +94,7 @@ void handleDoor() {
     } else if (action == "set_mode" && server.hasArg("mode")) {
       setTriggerMode(server.arg("mode").toInt());
     }
+    telemetryNotify();
   }
   handleStatus();
 }
@@ -106,6 +111,7 @@ void handleLamp() {
     else if (action == "off") lampSetAll(false);
     else lampToggleAll();
   }
+  telemetryNotify();
   handleStatus();
 }
 
@@ -115,6 +121,7 @@ void handleLamp() {
 void handleCalibrate() {
   if (server.hasArg("reset")) {
     dhtResetCalibration();
+    telemetryNotify();
     handleStatus();
     return;
   }
@@ -126,6 +133,7 @@ void handleCalibrate() {
   if (parseFloatArg("hum_offset", hOff)) changed = true;
   if (changed) {
     dhtSetCalibration(tOff, hOff);
+    telemetryNotify();
   }
   handleStatus();
 }

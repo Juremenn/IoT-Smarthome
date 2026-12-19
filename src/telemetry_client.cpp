@@ -17,29 +17,46 @@
 #include "terminal_ui.h"
 
 namespace {
+constexpr int CMD_QUEUE_CAP = 4;
+constexpr size_t CMD_MAX_LEN = 24;
+
 portMUX_TYPE cmdMux = portMUX_INITIALIZER_UNLOCKED;
-char pendingCmd[24] = "";
+char cmdQueue[CMD_QUEUE_CAP][CMD_MAX_LEN];
+int cmdHead = 0;
+int cmdTail = 0;
+int cmdCount = 0;
 TaskHandle_t telemetryTaskHandle = nullptr;
 
-void queueServerCommand(const String &body) {
-  int idx = body.indexOf("\"cmd\":\"");
-  if (idx < 0) return;
-  int start = idx + 7;
-  int end = body.indexOf('"', start);
-  if (end <= start) return;
+bool queueServerCommand(const char *body) {
+  if (!body) return false;
+  const char *p = strstr(body, "\"cmd\":\"");
+  if (!p) return false;
+  p += 7;
+  const char *end = strchr(p, '"');
+  if (!end || end <= p) return false;
 
-  String cmd = body.substring(start, end);
-  if (cmd.length() == 0 || cmd.length() >= sizeof(pendingCmd)) return;
+  size_t len = static_cast<size_t>(end - p);
+  if (len == 0 || len >= CMD_MAX_LEN) return false;
 
   portENTER_CRITICAL(&cmdMux);
-  snprintf(pendingCmd, sizeof(pendingCmd), "%s", cmd.c_str());
+  if (cmdCount == CMD_QUEUE_CAP) {
+    // Buang perintah terlama jika antrean penuh
+    cmdHead = (cmdHead + 1) % CMD_QUEUE_CAP;
+    cmdCount--;
+  }
+  memcpy(cmdQueue[cmdTail], p, len);
+  cmdQueue[cmdTail][len] = '\0';
+  cmdTail = (cmdTail + 1) % CMD_QUEUE_CAP;
+  cmdCount++;
   portEXIT_CRITICAL(&cmdMux);
+  return true;
 }
 
 void telemetryTaskFn(void * /*param*/) {
   char payload[640];
   bool lastSendOk = false;
   WiFiClient client;
+  client.setNoDelay(true);
   HTTPClient http;
   http.setReuse(true);
   http.setConnectTimeout(cfg::TELEMETRY_TIMEOUT_MS);
@@ -83,8 +100,7 @@ void telemetryTaskFn(void * /*param*/) {
         bool ok = (code >= 200 && code < 300);
         if (ok) {
           const String &resp = http.getString();
-          queueServerCommand(resp);
-          if (resp.indexOf("\"cmd\":\"") >= 0) {
+          if (queueServerCommand(resp.c_str())) {
             didImmediate = true;
           }
         }
@@ -115,44 +131,51 @@ void telemetryNotify() {
 }
 
 void telemetryHandle() {
-  char cmd[24] = "";
-  portENTER_CRITICAL(&cmdMux);
-  if (pendingCmd[0] != '\0') {
-    snprintf(cmd, sizeof(cmd), "%s", pendingCmd);
-    pendingCmd[0] = '\0';
-  }
-  portEXIT_CRITICAL(&cmdMux);
-
-  if (cmd[0] == '\0') return;
-
-  terminalLog("Perintah server: %s", cmd);
-  if (strcmp(cmd, "auto") == 0) {
-    doorStartCycle();
-  } else if (strcmp(cmd, "open") == 0) {
-    doorOpenManual();
-  } else if (strcmp(cmd, "close") == 0) {
-    doorCloseManual();
-  } else if (strcmp(cmd, "toggle_flame") == 0) {
-    flameToggleLogic();
-  } else if (strncmp(cmd, "lamp_", 5) == 0) {
-    const char *sub = cmd + 5;
-    if (sub[0] >= '1' && sub[0] <= '2' && sub[1] == '_') {
-      int idx = sub[0] - '1';
-      const char *act = sub + 2;
-      if (strcmp(act, "on") == 0) lampSet(idx, true);
-      else if (strcmp(act, "off") == 0) lampSet(idx, false);
-      else if (strcmp(act, "toggle") == 0) lampToggle(idx);
-    } else if (strcmp(sub, "on") == 0) {
-      lampSetAll(true);
-    } else if (strcmp(sub, "off") == 0) {
-      lampSetAll(false);
-    } else if (strcmp(sub, "toggle") == 0) {
-      lampToggleAll();
+  bool executedAny = false;
+  for (;;) {
+    char cmd[CMD_MAX_LEN] = "";
+    portENTER_CRITICAL(&cmdMux);
+    if (cmdCount > 0) {
+      memcpy(cmd, cmdQueue[cmdHead], CMD_MAX_LEN);
+      cmdHead = (cmdHead + 1) % CMD_QUEUE_CAP;
+      cmdCount--;
     }
-  } else if (strcmp(cmd, "mode_0") == 0) {
-    setTriggerMode(MODE_MANUAL);
-  } else if (strcmp(cmd, "mode_3") == 0) {
-    setTriggerMode(MODE_ULTRASONIC);
+    portEXIT_CRITICAL(&cmdMux);
+
+    if (cmd[0] == '\0') break;
+    executedAny = true;
+
+    terminalLog("Perintah server: %s", cmd);
+    if (strcmp(cmd, "auto") == 0) {
+      doorStartCycle();
+    } else if (strcmp(cmd, "open") == 0) {
+      doorOpenManual();
+    } else if (strcmp(cmd, "close") == 0) {
+      doorCloseManual();
+    } else if (strcmp(cmd, "toggle_flame") == 0) {
+      flameToggleLogic();
+    } else if (strncmp(cmd, "lamp_", 5) == 0) {
+      const char *sub = cmd + 5;
+      if (sub[0] >= '1' && sub[0] <= '2' && sub[1] == '_') {
+        int idx = sub[0] - '1';
+        const char *act = sub + 2;
+        if (strcmp(act, "on") == 0) lampSet(idx, true);
+        else if (strcmp(act, "off") == 0) lampSet(idx, false);
+        else if (strcmp(act, "toggle") == 0) lampToggle(idx);
+      } else if (strcmp(sub, "on") == 0) {
+        lampSetAll(true);
+      } else if (strcmp(sub, "off") == 0) {
+        lampSetAll(false);
+      } else if (strcmp(sub, "toggle") == 0) {
+        lampToggleAll();
+      }
+    } else if (strcmp(cmd, "mode_0") == 0) {
+      setTriggerMode(MODE_MANUAL);
+    } else if (strcmp(cmd, "mode_3") == 0) {
+      setTriggerMode(MODE_ULTRASONIC);
+    }
   }
-  telemetryNotify();
+  if (executedAny) {
+    telemetryNotify();
+  }
 }

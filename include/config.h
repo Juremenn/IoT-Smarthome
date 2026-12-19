@@ -3,8 +3,8 @@
 namespace cfg {
 
 // Jaringan (Wi-Fi Station + Fallback AP Mandiri)
-constexpr const char *WIFI_SSID = "Redmi 13C";
-constexpr const char *WIFI_PASS = "test123456";
+constexpr const char *WIFI_SSID = "OPPO A60";
+constexpr const char *WIFI_PASS = "q6jyfc5k";
 constexpr unsigned long WIFI_CONNECT_TIMEOUT_MS = 15000;
 constexpr unsigned long WIFI_RECONNECT_MS = 10000;
 constexpr const char *AP_SSID = "RumahJoglo-SmartHome";

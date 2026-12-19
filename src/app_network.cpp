@@ -9,6 +9,7 @@
 
 namespace {
 String ip = "192.168.4.1";
+uint32_t lastStaIpRaw = 0;
 bool apMode = true;
 bool staConfigured = false;
 unsigned long lastReconnectCheck = 0;
@@ -59,7 +60,9 @@ void networkBegin() {
   }
 
   if (WiFi.status() == WL_CONNECTED) {
-    ip = WiFi.localIP().toString();
+    IPAddress local = WiFi.localIP();
+    lastStaIpRaw = static_cast<uint32_t>(local);
+    ip = local.toString();
     apMode = false;
     terminalLog("WiFi STA terhubung: http://%s", ip.c_str());
   } else {
@@ -92,9 +95,11 @@ void networkMaintain(unsigned long now) {
   if (!staConfigured) return;
 
   if (WiFi.status() == WL_CONNECTED) {
-    String currentIp = WiFi.localIP().toString();
-    if (currentIp != "0.0.0.0" && (apMode || currentIp != ip)) {
-      ip = currentIp;
+    IPAddress local = WiFi.localIP();
+    uint32_t raw = static_cast<uint32_t>(local);
+    if (raw != 0 && (apMode || raw != lastStaIpRaw)) {
+      lastStaIpRaw = raw;
+      ip = local.toString();
       apMode = false;
       terminalLog("WiFi STA terhubung: http://%s", ip.c_str());
     }

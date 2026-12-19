@@ -57,10 +57,21 @@
   let pollController = null;
   let isPollingGuest = false;
   let guestPollErrors = 0;
+  let stateVersion = 0;
+  let lastTelemetry = null;
+  let currentRemoteLamps = [false, false];
   let tickTimer = null;
   let feedbackTimer = null;
   let isExpired = false;
   let voiceCtrl = null;
+
+  function hapticTap(ms = 12) {
+    if (navigator && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate(ms);
+      } catch (_e) {}
+    }
+  }
 
   function formatMmSs(totalSec) {
     const clamped = Math.max(0, Math.floor(Number(totalSec) || 0));
@@ -184,25 +195,55 @@
     }
   }
 
+  function applyDoorBadge(doorMode, isFlame) {
+    if (!doorStateEl) return;
+    doorStateEl.className = 'door-badge';
+    if (isFlame || doorMode === 'EVAKUASI') {
+      doorStateEl.textContent = 'Terbuka (Evakuasi)';
+      doorStateEl.classList.add('is-danger');
+    } else if (doorMode === 'AUTO_CYCLE') {
+      doorStateEl.textContent = 'Terbuka (2 dtk)';
+      doorStateEl.classList.add('is-open');
+    } else if (doorMode === 'TERBUKA') {
+      doorStateEl.textContent = 'Terbuka';
+      doorStateEl.classList.add('is-open');
+    } else {
+      doorStateEl.textContent = 'Tertutup';
+    }
+  }
+
+  function applyRemoteLamps(lampArr) {
+    if (!Array.isArray(lampArr) || lampArr.length < 2) return;
+    currentRemoteLamps = lampArr.slice(0, 2).map(Boolean);
+    const onCount = currentRemoteLamps.filter(Boolean).length;
+    const anyOn = onCount > 0;
+    if (lampCountEl) {
+      lampCountEl.textContent = `${onCount}/2 menyala`;
+      lampCountEl.classList.toggle('is-on', anyOn);
+    }
+    if (btnLampAll) {
+      btnLampAll.textContent = anyOn ? 'Matikan semua' : 'Nyalakan semua';
+      btnLampAll.classList.toggle('is-on', anyOn);
+      btnLampAll.setAttribute('aria-pressed', anyOn ? 'true' : 'false');
+    }
+    document.querySelectorAll('.remote-lamp-tile[data-lamp-id]').forEach(tile => {
+      const idx = Number(tile.getAttribute('data-lamp-id')) - 1;
+      if (idx >= 0 && idx < 2) {
+        const isOn = currentRemoteLamps[idx];
+        tile.classList.toggle('is-on', isOn);
+        tile.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        const stateEl = tile.querySelector('.tile-state');
+        if (stateEl) stateEl.textContent = isOn ? 'Nyala' : 'Mati';
+      }
+    });
+  }
+
   function applyTelemetry(d) {
     if (!d) return;
+    lastTelemetry = d;
     const isFlame = Boolean(d.flame);
 
-    if (doorStateEl) {
-      doorStateEl.className = 'door-badge';
-      if (isFlame || d.door === 'EVAKUASI') {
-        doorStateEl.textContent = 'Terbuka (Evakuasi)';
-        doorStateEl.classList.add('is-danger');
-      } else if (d.door === 'AUTO_CYCLE') {
-        doorStateEl.textContent = 'Terbuka (2 dtk)';
-        doorStateEl.classList.add('is-open');
-      } else if (d.door === 'TERBUKA') {
-        doorStateEl.textContent = 'Terbuka';
-        doorStateEl.classList.add('is-open');
-      } else {
-        doorStateEl.textContent = 'Tertutup';
-      }
-    }
+    applyDoorBadge(d.door, isFlame);
 
     if (tempValueEl) {
       const validTemp = d.tempValid !== false && typeof d.temp === 'number' && !Number.isNaN(d.temp);
@@ -247,27 +288,7 @@
       ? d.lamps.slice(0, 2).map(Boolean)
       : (typeof d.lamp === 'boolean' ? [d.lamp, d.lamp] : null);
     if (lampArr) {
-      const onCount = lampArr.filter(Boolean).length;
-      const anyOn = onCount > 0;
-      if (lampCountEl) {
-        lampCountEl.textContent = `${onCount}/2 menyala`;
-        lampCountEl.classList.toggle('is-on', anyOn);
-      }
-      if (btnLampAll) {
-        btnLampAll.textContent = anyOn ? 'Matikan semua' : 'Nyalakan semua';
-        btnLampAll.classList.toggle('is-on', anyOn);
-        btnLampAll.setAttribute('aria-pressed', anyOn ? 'true' : 'false');
-      }
-      document.querySelectorAll('.remote-lamp-tile[data-lamp-id]').forEach(tile => {
-        const idx = Number(tile.getAttribute('data-lamp-id')) - 1;
-        if (idx >= 0 && idx < 2) {
-          const isOn = lampArr[idx];
-          tile.classList.toggle('is-on', isOn);
-          tile.setAttribute('aria-pressed', isOn ? 'true' : 'false');
-          const stateEl = tile.querySelector('.tile-state');
-          if (stateEl) stateEl.textContent = isOn ? 'Nyala' : 'Mati';
-        }
-      });
+      applyRemoteLamps(lampArr);
     }
 
     setControlsDisabled(isFlame, false);
@@ -282,6 +303,7 @@
     }
 
     isPollingGuest = true;
+    const myVersion = stateVersion;
     const ctrl = new AbortController();
     const pollTimeout = setTimeout(() => ctrl.abort(), 3500);
     pollController = ctrl;
@@ -298,11 +320,13 @@
       }
       if (res.ok && res.data) {
         guestPollErrors = 0;
-        if (res.data.guest && typeof res.data.guest.remainingSec === 'number') {
-          expiresAtMs = Date.now() + res.data.guest.remainingSec * 1000;
-          updateCountdown();
+        if (myVersion === stateVersion) {
+          if (res.data.guest && typeof res.data.guest.remainingSec === 'number') {
+            expiresAtMs = Date.now() + res.data.guest.remainingSec * 1000;
+            updateCountdown();
+          }
+          applyTelemetry(res.data);
         }
-        applyTelemetry(res.data);
       } else {
         guestPollErrors += 1;
         nextDelay = Math.min(3500, Math.round(POLL_MS * Math.pow(1.7, Math.min(4, guestPollErrors))));
@@ -327,8 +351,14 @@
     }
   });
 
-  async function sendGuestControl(path, feedbackFn) {
+  async function sendGuestControl(path, feedbackFn, optimisticFn) {
     if (!guestToken || isExpired) return false;
+    hapticTap();
+    abortGuestPoll();
+    const myVersion = ++stateVersion;
+    const prevTelemetry = lastTelemetry;
+    if (typeof optimisticFn === 'function') optimisticFn();
+
     try {
       const res = await apiRequest(path, {
         headers: { 'X-Guest-Token': guestToken },
@@ -338,51 +368,81 @@
         return false;
       }
       if (res.status === 429) {
+        if (myVersion === stateVersion && prevTelemetry) applyTelemetry(prevTelemetry);
         const wait = (res.data && res.data.retryAfterSec) ? `${res.data.retryAfterSec} dtk` : '2 detik';
         showFeedback(`Tunggu sebentar (jeda ${wait}).`, 'warn');
         showRemoteVoiceToast(`Tunggu sebentar (jeda ${wait})`);
         return false;
       }
       if (res.status === 409) {
+        if (myVersion === stateVersion && prevTelemetry) applyTelemetry(prevTelemetry);
         const fireMsg = (res.data && res.data.message) || 'Pintu dikunci oleh mode bahaya api.';
         showFeedback(fireMsg, 'danger');
         showRemoteVoiceToast(fireMsg);
         return false;
       }
       if (res.ok && res.data) {
-        applyTelemetry(res.data);
+        if (myVersion === stateVersion) applyTelemetry(res.data);
         if (typeof feedbackFn === 'function') feedbackFn(res.data);
         return true;
       }
+      if (myVersion === stateVersion && prevTelemetry) applyTelemetry(prevTelemetry);
       return false;
     } catch (_err) {
+      if (myVersion === stateVersion && prevTelemetry) applyTelemetry(prevTelemetry);
       showFeedback('Gagal menghubungi server. Coba lagi.', 'warn');
       return false;
+    } finally {
+      if (!isExpired && guestToken && myVersion === stateVersion && !pollTimer) {
+        scheduleGuestPoll(POLL_MS);
+      }
     }
   }
 
   function sendGuestDoor(action, fromVoice) {
     const suffix = fromVoice ? '&voice=1' : '';
-    return sendGuestControl(`/api/door?action=${encodeURIComponent(action)}${suffix}`, () => {
-      if (action === 'auto') showFeedback('Membuka pintu selama 2 detik...', '');
-      else if (action === 'open') showFeedback('Pintu dibuka penuh.', '');
-      else if (action === 'close') showFeedback('Menutup pintu Rumah Joglo.', '');
-    });
+    const optimisticMode = action === 'auto' ? 'AUTO_CYCLE' : (action === 'open' ? 'TERBUKA' : 'TERTUTUP');
+    return sendGuestControl(
+      `/api/door?action=${encodeURIComponent(action)}${suffix}`,
+      () => {
+        if (action === 'auto') showFeedback('Membuka pintu selama 2 detik...', '');
+        else if (action === 'open') showFeedback('Pintu dibuka penuh.', '');
+        else if (action === 'close') showFeedback('Menutup pintu Rumah Joglo.', '');
+      },
+      () => applyDoorBadge(optimisticMode, false)
+    );
   }
 
   function sendGuestLamp(action, lampId) {
     const id = Number(lampId);
     const hasId = id >= 1 && id <= 2;
+    const nextLamps = currentRemoteLamps.slice();
+    let explicitAct = action;
+    if (hasId) {
+      const idx = id - 1;
+      const nextOn = action === 'on' ? true : (action === 'off' ? false : !nextLamps[idx]);
+      nextLamps[idx] = nextOn;
+      explicitAct = nextOn ? 'on' : 'off';
+    } else {
+      const nextAll = action === 'on' ? true : (action === 'off' ? false : !nextLamps.some(Boolean));
+      nextLamps[0] = nextAll;
+      nextLamps[1] = nextAll;
+      explicitAct = nextAll ? 'on' : 'off';
+    }
     const url = hasId
-      ? `/api/lamp?id=${id}&action=${encodeURIComponent(action)}`
-      : `/api/lamp?action=${encodeURIComponent(action)}`;
-    return sendGuestControl(url, data => {
-      if (hasId && data && Array.isArray(data.lamps)) {
-        showFeedback(data.lamps[id - 1] ? `Lampu ${id} dinyalakan.` : `Lampu ${id} dimatikan.`, '');
-      } else {
-        showFeedback(data && data.lamp ? 'Semua lampu dinyalakan.' : 'Semua lampu dimatikan.', '');
-      }
-    });
+      ? `/api/lamp?id=${id}&action=${encodeURIComponent(explicitAct)}`
+      : `/api/lamp?action=${encodeURIComponent(explicitAct)}`;
+    return sendGuestControl(
+      url,
+      data => {
+        if (hasId && data && Array.isArray(data.lamps)) {
+          showFeedback(data.lamps[id - 1] ? `Lampu ${id} dinyalakan.` : `Lampu ${id} dimatikan.`, '');
+        } else {
+          showFeedback(data && data.lamp ? 'Semua lampu dinyalakan.' : 'Semua lampu dimatikan.', '');
+        }
+      },
+      () => applyRemoteLamps(nextLamps)
+    );
   }
 
   function enterControlStage(name, remainingSec) {

@@ -250,7 +250,13 @@
     }
   });
 
+  let lastDoorVisualKey = '';
+
   function applyDoorVisual(doorMode, isEvacuation) {
+    const visualKey = `${doorMode}|${isEvacuation ? 1 : 0}`;
+    if (visualKey === lastDoorVisualKey) return;
+    lastDoorVisualKey = visualKey;
+
     const doorBadge = $('doorIconBadge');
     const doorSvg = $('doorIconSvg');
     const doorState = $('doorStatusText');
