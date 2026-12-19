@@ -32,6 +32,10 @@
 
   const distValueEl = $('remoteDistValue');
   const distNoteEl = $('remoteDistNote');
+  const tempValueEl = $('remoteTempValue');
+  const tempNoteEl = $('remoteTempNote');
+  const humValueEl = $('remoteHumValue');
+  const humNoteEl = $('remoteHumNote');
   const flameCardEl = $('remoteFlameCard');
   const flameStateEl = $('remoteFlameState');
   const flameNoteEl = $('remoteFlameNote');
@@ -200,6 +204,28 @@
       }
     }
 
+    if (tempValueEl) {
+      const validTemp = d.tempValid !== false && typeof d.temp === 'number' && !Number.isNaN(d.temp);
+      tempValueEl.textContent = validTemp ? d.temp.toFixed(1) : '--';
+      if (tempNoteEl) {
+        if (!validTemp) tempNoteEl.textContent = 'Menunggu DHT11';
+        else if (d.temp >= 33) tempNoteEl.textContent = 'Cukup panas';
+        else if (d.temp <= 22) tempNoteEl.textContent = 'Sejuk';
+        else tempNoteEl.textContent = 'Normal';
+      }
+    }
+
+    if (humValueEl) {
+      const validHum = d.tempValid !== false && typeof d.humidity === 'number' && !Number.isNaN(d.humidity);
+      humValueEl.textContent = validHum ? Math.round(d.humidity) : '--';
+      if (humNoteEl) {
+        if (!validHum) humNoteEl.textContent = 'Menunggu DHT11';
+        else if (d.humidity >= 75) humNoteEl.textContent = 'Lembap';
+        else if (d.humidity <= 35) humNoteEl.textContent = 'Kering';
+        else humNoteEl.textContent = 'Nyaman';
+      }
+    }
+
     if (distValueEl) {
       distValueEl.textContent = typeof d.distance === 'number' && d.distance > 0 ? d.distance : '--';
     }
@@ -212,9 +238,9 @@
 
     if (flameCardEl && flameStateEl && flameNoteEl) {
       flameCardEl.classList.toggle('is-danger', isFlame);
-      flameStateEl.textContent = isFlame ? 'Bahaya api!' : 'Aman';
-      flameStateEl.className = isFlame ? 'flame-danger' : 'flame-safe';
-      flameNoteEl.textContent = isFlame ? 'Pintu evakuasi dikunci terbuka' : 'Mode siaga normal';
+      flameStateEl.textContent = isFlame ? 'Bahaya!' : 'Aman';
+      flameStateEl.className = isFlame ? 'metric-reading flame-danger' : 'metric-reading flame-safe';
+      flameNoteEl.textContent = isFlame ? 'Pintu dikunci terbuka' : 'Mode siaga';
     }
 
     const lampArr = Array.isArray(d.lamps) && d.lamps.length >= 2

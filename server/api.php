@@ -5,9 +5,10 @@ const GUEST_MAX_NAME_LEN = 20;
 const ADMIN_SESSION_TTL_SEC = 43200;
 const LOGIN_RATE_LIMIT_MAX = 5;
 const LOGIN_RATE_WINDOW_SEC = 60.0;
+const ESP_OFFLINE_THRESHOLD_SEC = 30;
 
 $envPin = getenv("ADMIN_PIN");
-define("ADMIN_PIN", ($envPin !== false && $envPin !== "") ? $envPin : "202607");
+define("ADMIN_PIN", ($envPin !== false && $envPin !== "") ? $envPin : "000000");
 
 $tFile = "/tmp/telemetry.json";
 $cFile = "/tmp/cmd.txt";
@@ -133,7 +134,7 @@ function readTelemetry($tFile) {
         $mtime = @filemtime($tFile);
         if ($mtime !== false) {
             $lastSeenSec = max(0, time() - $mtime);
-            $espConnected = ($lastSeenSec <= 5);
+            $espConnected = ($lastSeenSec <= ESP_OFFLINE_THRESHOLD_SEC);
         }
     }
 

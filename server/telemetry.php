@@ -16,9 +16,11 @@ function popCommand($cFile) {
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $raw = file_get_contents("php://input");
     if ($raw !== false && $raw !== "") {
-        $tmp = $tFile . ".tmp";
+        $tmp = $tFile . ".tmp." . getmypid();
         if (file_put_contents($tmp, $raw) !== false) {
             @rename($tmp, $tFile);
+        } else {
+            @unlink($tmp);
         }
     }
 
@@ -27,8 +29,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $deadline = microtime(true) + 1.2;
         while ($cmd === "" && microtime(true) < $deadline) {
             usleep(40000);
+            if (connection_aborted()) {
+                break;
+            }
             clearstatcache(true, $cFile);
             $cmd = popCommand($cFile);
+        }
+        if (file_exists($tFile)) {
+            @touch($tFile);
         }
     }
 

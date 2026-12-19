@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/remote.css?v=23">
+  <link rel="stylesheet" href="/remote.css?v=28">
 </head>
 <body>
   <main class="remote-shell">
@@ -115,9 +115,21 @@
           </div>
         </article>
 
-        <div class="telemetry-pair">
+        <div class="telemetry-grid">
+          <article class="remote-card metric-tile" aria-labelledby="remoteTempLabel">
+            <h2 class="card-label" id="remoteTempLabel">Suhu</h2>
+            <p class="metric-reading"><span id="remoteTempValue">--</span> <span class="metric-unit">&deg;C</span></p>
+            <p class="metric-note" id="remoteTempNote">Sensor DHT11</p>
+          </article>
+
+          <article class="remote-card metric-tile" aria-labelledby="remoteHumLabel">
+            <h2 class="card-label" id="remoteHumLabel">Kelembapan</h2>
+            <p class="metric-reading"><span id="remoteHumValue">--</span> <span class="metric-unit">%</span></p>
+            <p class="metric-note" id="remoteHumNote">Udara ruangan</p>
+          </article>
+
           <article class="remote-card metric-tile" aria-labelledby="remoteDistLabel">
-            <h2 class="card-label" id="remoteDistLabel">Jarak Ultrasonik</h2>
+            <h2 class="card-label" id="remoteDistLabel">Jarak</h2>
             <p class="metric-reading"><span id="remoteDistValue">--</span> <span class="metric-unit">cm</span></p>
             <p class="metric-note" id="remoteDistNote">Menunggu sensor</p>
           </article>
@@ -125,7 +137,7 @@
           <article class="remote-card metric-tile" id="remoteFlameCard" aria-labelledby="remoteFlameLabel">
             <h2 class="card-label" id="remoteFlameLabel">Sensor Api</h2>
             <p class="metric-reading flame-safe" id="remoteFlameState">Aman</p>
-            <p class="metric-note" id="remoteFlameNote">Mode siaga normal</p>
+            <p class="metric-note" id="remoteFlameNote">Mode siaga</p>
           </article>
         </div>
 
@@ -167,6 +179,21 @@
             </div>
           </div>
         </article>
+
+        <article class="remote-card remote-chat-card" aria-label="Kirana AI Chatbot">
+          <div class="remote-chat-left">
+            <span class="remote-chat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+              </svg>
+            </span>
+            <div class="remote-chat-copy">
+              <h2 class="remote-chat-title">Kirana AI Chatbot</h2>
+              <p class="remote-chat-sub">Tanya &amp; kendalikan rumah lewat chat</p>
+            </div>
+          </div>
+          <a href="/chatbot" class="remote-chat-btn">Buka Chat</a>
+        </article>
       </div>
     </section>
 
@@ -186,6 +213,6 @@
   <div class="voice-toast" id="remoteVoiceToast" role="status" aria-live="polite" hidden></div>
 
   <script src="/voice.js?v=23" defer></script>
-  <script src="/remote.js?v=23" defer></script>
+  <script src="/remote.js?v=26" defer></script>
 </body>
 </html>

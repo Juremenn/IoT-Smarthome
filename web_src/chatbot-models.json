@@ -1,0 +1,18 @@
+[
+  { "id": "gpt-4o-mini", "label": "GPT-4o Mini", "provider": "openai", "tag": "Cepat" },
+  { "id": "gpt-5-mini", "label": "GPT-5 Mini", "provider": "openai", "tag": "Populer" },
+  { "id": "gpt-5-nano", "label": "GPT-5 Nano", "provider": "openai", "tag": "Ringan" },
+  { "id": "gpt-5", "label": "GPT-5", "provider": "openai", "tag": "Flagship" },
+  { "id": "gpt-5-chat-latest", "label": "GPT-5 Chat", "provider": "openai", "tag": "Terbaru" },
+  { "id": "gpt-4.1", "label": "GPT-4.1", "provider": "openai", "tag": "Akurat" },
+  { "id": "gpt-4.1-mini", "label": "GPT-4.1 Mini", "provider": "openai", "tag": "Cepat" },
+  { "id": "gpt-4o", "label": "GPT-4o", "provider": "openai", "tag": "Seimbang" },
+  { "id": "o3-mini", "label": "o3 Mini", "provider": "openai", "tag": "Reasoning" },
+  { "id": "o4-mini", "label": "o4 Mini", "provider": "openai", "tag": "Reasoning" },
+  { "id": "google/gemini-2.5-flash", "label": "Gemini 2.5 Flash", "provider": "google", "tag": "Cepat" },
+  { "id": "claude-sonnet-4", "label": "Claude Sonnet 4", "provider": "anthropic", "tag": "Cerdas" },
+  { "id": "claude-opus-4", "label": "Claude Opus 4", "provider": "anthropic", "tag": "Flagship" },
+  { "id": "meta-llama/llama-4-maverick", "label": "Llama 4 Maverick", "provider": "meta", "tag": "Open" },
+  { "id": "mistralai/mistral-large", "label": "Mistral Large", "provider": "mistral", "tag": "Flagship" },
+  { "id": "mistralai/codestral-2508", "label": "Codestral", "provider": "mistral", "tag": "Coding" }
+]
